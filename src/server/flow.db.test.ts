@@ -27,6 +27,14 @@ afterAll(async () => {
   await closeDatabase();
 });
 
+it("goes on when the database drops idle connections", async () => {
+  // Two at once, so that one connection is idle while the other ends it.
+  await Promise.all([db().execute(sql`select pg_sleep(0.05)`), db().execute(sql`select pg_sleep(0.05)`)]);
+  await db().execute(sql`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and state = 'idle' and pid <> pg_backend_pid()`);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect((await db().execute(sql`select 1 as one`)).rows).toEqual([{ one: 1 }]);
+});
+
 describe("webhooks", () => {
   it("stores a message once when Meta delivers it twice", async () => {
     await switchOffAi("whatsapp");
