@@ -1,0 +1,138 @@
+@import "tailwindcss";
+@import "@fontsource-variable/gabarito";
+@import "@fontsource-variable/instrument-sans";
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+:root {
+  color-scheme: light dark;
+  --ground: #f4f1f5;
+  --paper: #ffffff;
+  --ink: #2b1d2e;
+  --muted: #6d5d72;
+  --line: #ded6e1;
+  --soft: #ece6ee;
+  --tint: #e9dff0;
+  --action: #2b1d2e;
+  --on-action: #ffffff;
+  /* The counter between customer and team. Dark in both modes. */
+  --counter: #2b1d2e;
+  --counter-raised: #3c2b40;
+  --counter-ink: #f3ebf5;
+  --counter-muted: #bca9c2;
+  /* Hi-vis orange means one thing: a person is needed. */
+  --alert: #ff7a1a;
+  --alert-soft: #ffe9d8;
+  --alert-ink: #7d3300;
+  --good: #0f7f52;
+  --bad: #b3261e;
+  /* Checked against each other for colour-blind readers. */
+  --whatsapp: #0f7f52;
+  --instagram: #d6538f;
+  --messenger: #3f6fd6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #171019;
+    --paper: #241829;
+    --ink: #f3ebf5;
+    --muted: #b5a3bb;
+    --line: #3d2d42;
+    --soft: #31223a;
+    --tint: #453052;
+    --action: #f3ebf5;
+    --on-action: #241829;
+    --counter: #0f0a11;
+    --counter-raised: #281b2d;
+    --alert-soft: #4a2a12;
+    --alert-ink: #ffc49a;
+    --good: #35b57f;
+    --bad: #ff9087;
+    --whatsapp: #35b57f;
+    --instagram: #c04c86;
+    --messenger: #5f8cf0;
+  }
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-soft: var(--soft);
+  --color-tint: var(--tint);
+  --color-action: var(--action);
+  --color-on-action: var(--on-action);
+  --color-counter: var(--counter);
+  --color-counter-raised: var(--counter-raised);
+  --color-counter-ink: var(--counter-ink);
+  --color-counter-muted: var(--counter-muted);
+  --color-alert: var(--alert);
+  --color-alert-soft: var(--alert-soft);
+  --color-alert-ink: var(--alert-ink);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
+  --font-display: "Gabarito Variable", "Instrument Sans Variable", system-ui, sans-serif;
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+  }
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  button:not(:disabled),
+  select {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .on-counter :focus-visible {
+    outline-color: var(--counter-ink);
+  }
+}
+
+/* A slip arriving on the counter, a message arriving in a chat. */
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.arrive {
+  animation: arrive 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes typing {
+  50% {
+    opacity: 0.25;
+  }
+}
+.typing-dot {
+  animation: typing 1s infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrive,
+  .typing-dot {
+    animation: none;
+  }
+}
