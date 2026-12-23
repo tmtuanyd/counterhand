@@ -11,4 +11,5 @@ playwright-report/
 .DS_Store
 AGENTS.md
 supabase/.temp/
+supabase/.branches
 .vercel/
