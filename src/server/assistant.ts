@@ -16,6 +16,7 @@ import { db } from "./db/client";
 import { activity, contacts, conversations, messages, products, runs, workspaces } from "./db/schema";
 import { env } from "./env";
 import { log, logError } from "./log";
+import { openModelKey } from "./connections";
 import { sendMessage, type Conversation } from "./send";
 import { runLookup, StaleTurn, ToolRefusal, type ToolContext } from "./tools";
 import { readShop, shopNow, touch } from "./workspace";
@@ -212,10 +213,14 @@ async function releaseLease(conversationId: string) {
 
 const pickDefault: PickDriver = async ({ conversation, transcript }) => {
   const { workspaceId } = conversation;
+  const [shop] = await db().select({ isDemo: workspaces.isDemo, modelKey: workspaces.modelKey }).from(workspaces).where(eq(workspaces.id, workspaceId));
+  // Its own key, its own bill: the limits below protect ours.
+  if (shop?.modelKey) return { driver: new ClaudeApiDriver(new Anthropic({ apiKey: openModelKey(workspaceId, shop.modelKey) })) };
   if (env.ANTHROPIC_API_KEY) {
     if (await spendLiveRun(workspaceId)) return { driver: new ClaudeApiDriver(new Anthropic({ apiKey: env.ANTHROPIC_API_KEY })) };
     return { driver: null, reason: "The assistant has reached its limit for today." };
   }
+  if (!shop?.isDemo) return { driver: null, reason: "No Claude key is connected. An admin can add one under Connections." };
   const lines = transcript.filter(({ author }) => author === "customer").map(({ body }) => body);
   const found = findRecording(conversation.openedFromSku, lines);
   if (found) return { driver: new ReplayDriver(found.turn, found.model) };
@@ -230,7 +235,7 @@ async function spendLiveRun(workspaceId: string): Promise<boolean> {
     .select({ count: sql<number>`count(*)::int` })
     .from(runs)
     .innerJoin(workspaces, eq(workspaces.id, runs.workspaceId))
-    .where(and(eq(runs.mode, "live"), gt(sql`case when ${workspaces.isDemo} then ${workspaces.createdAt} else ${runs.createdAt} end`, yesterday)));
+    .where(and(eq(runs.mode, "live"), isNull(workspaces.modelKey), gt(sql`case when ${workspaces.isDemo} then ${workspaces.createdAt} else ${runs.createdAt} end`, yesterday)));
   if ((today?.count ?? 0) >= env.LIVE_RUNS_PER_DAY) return false;
   const spent = await db()
     .update(workspaces)
@@ -244,6 +249,8 @@ function explain(error: unknown): string {
   if (error instanceof RecordingOutdated) return "The recorded answer no longer fits this shop's prices or free times.";
   if (error instanceof DriverError) return error.message;
   if (error instanceof Anthropic.RateLimitError) return "The model is busy.";
+  if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) return "Claude refused the key. An admin can replace it under Connections.";
+  if (error instanceof Anthropic.BadRequestError && /credit balance/i.test(error.message)) return "The Claude account has no credit left.";
   if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) return "The assistant took too long.";
   return "The assistant had a technical problem.";
 }

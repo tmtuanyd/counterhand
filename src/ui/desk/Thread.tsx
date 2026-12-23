@@ -1,10 +1,11 @@
-import { ArrowLeft, Check, CheckCheck, CircleAlert, Clock3 } from "lucide-react";
+import { ArrowLeft, Check, CheckCheck, CircleAlert, Clock3, RotateCcw } from "lucide-react";
 import { useEffect } from "react";
 import { canWorkOn } from "@/domain/permissions";
 import { STAGES, type DeliveryStatus, type Stage } from "@/domain/types";
 import type { DeskView, MessageView, OpenChat, RunView } from "@/server/views";
 import type { Me } from "../App";
 import { AssistantAvatar, Avatar } from "../kit/Avatar";
+import { Button } from "../kit/Button";
 import { CHANNELS } from "../kit/Channel";
 import { Choice } from "../kit/Choice";
 import { STAGE_NAMES } from "../names";
@@ -57,13 +58,18 @@ function Head({ me, desk, chat, onBack }: Props) {
         <button type="button" onClick={onBack} aria-label="Back to all chats" className="-ml-1.5 flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-hover @min-[720px]/inbox:hidden">
           <ArrowLeft size={19} aria-hidden />
         </button>
-        <Avatar name={chat.customer} channel={chat.channel} size={40} />
+        <Avatar name={chat.customer} channel={chat.isTest ? undefined : chat.channel} size={40} />
         <div className="min-w-0">
           <h2 className="truncate text-[17px]">{chat.customer}</h2>
-          <p className="truncate text-[13px] text-muted">{chat.isOptedOut ? "Asked not to be messaged" : CHANNELS[chat.channel].name}</p>
+          <p className="truncate text-[13px] text-muted">{chat.isTest ? "Nothing is sent" : chat.isOptedOut ? "Asked not to be messaged" : CHANNELS[chat.channel].name}</p>
         </div>
       </div>
       <div className="flex min-w-0 gap-2 max-[420px]:w-full max-[420px]:*:flex-1">
+        {chat.isTest && (
+          <Button disabled={action.isPending} className="max-[420px]:flex-none!" onClick={() => action.mutate({ type: "clear_test" }, { onSuccess: onBack })}>
+            <RotateCcw size={15} aria-hidden /> <span className="max-[420px]:sr-only">Clear</span>
+          </Button>
+        )}
         <Choice<Stage>
           label="Stage"
           value={chat.stage}

@@ -3,9 +3,10 @@ import { ArrowRight, Check } from "lucide-react";
 import { api } from "../api";
 import { useShop } from "../ShopContext";
 import { onPlainClick, toHref, type Go, type View } from "../useRoute";
+import { TryIt } from "./TryIt";
 
 /** A new shop has no chats yet. This says what is missing before the first one, and leads there. */
-export function Setup({ revision, go }: { revision: number; go: Go }) {
+export function Setup({ revision, testChatId, go }: { revision: number; testChatId?: string; go: Go }) {
   const { data } = useQuery({ queryKey: ["shop", revision], queryFn: api.shop });
   const { shop } = useShop();
   if (!data) return null;
@@ -13,6 +14,7 @@ export function Setup({ revision, go }: { revision: number; go: Go }) {
     { title: "Describe the shop", text: "What you sell, where you are, and how you want customers to be asked.", view: "catalogue", isDone: shop.about !== "" },
     { title: "Add your products", text: "With prices and whatever customers ask about.", view: "catalogue", isDone: data.products.length > 0 },
     { title: "Answer the common questions", text: "Delivery, returns, opening hours.", view: "catalogue", isDone: data.faqs.length > 0 },
+    { title: "Connect Claude", text: "With a key of your own. It writes the answers.", view: "connections", isDone: data.connections.model !== "none" },
     { title: "Connect a channel", text: "WhatsApp, Instagram or Messenger.", view: "connections", isDone: data.accounts.length > 0 },
   ];
   return (
@@ -41,6 +43,7 @@ export function Setup({ revision, go }: { revision: number; go: Go }) {
             </li>
           ))}
         </ol>
+        <TryIt chatId={testChatId} go={go} />
       </div>
     </div>
   );

@@ -5,11 +5,13 @@ import type { RunStep } from "@/agent/types";
 import type { ShopProfile } from "@/domain/shop";
 import { formatShopTime } from "@/domain/time";
 import type { Author, Channel, DeliveryStatus, Handler, LeadFacts, MessageKind, Role, Stage } from "@/domain/types";
+import { canChangeSettings } from "@/domain/permissions";
 import { canSend, windowClosesAt } from "@/domain/window";
 import { db } from "./db/client";
 import { accounts, activity, automationEvents, bookings, commentRules, comments, contacts, conversations, faqs, messages, orders, people, posts, products, runs, webhookEvents, workspaces } from "./db/schema";
 import { env } from "./env";
 import type { Member } from "./session";
+import { canKeepSecrets, verifyTokenFor } from "./vault";
 
 /** What the browser gets. Dates are ISO strings, because these objects travel as JSON. */
 export interface DeskView {
@@ -33,6 +35,7 @@ export interface ChatRow {
   value: number | null;
   product: string | null;
   sku: string | null;
+  isTest: boolean;
   isUnread: boolean;
   isAnswering: boolean;
   /** An order the assistant drafted. A person has to confirm it. */
@@ -137,6 +140,7 @@ async function loadChats(workspaceId: string, chatId?: string): Promise<ChatRow[
     value: chat.value,
     product,
     sku: chat.interestSku,
+    isTest: chat.isTest,
     isUnread: chat.isUnread,
     isAnswering: chat.handler === "ai" && chat.runLeaseUntil !== null && chat.runLeaseUntil > new Date(),
     hasDraftOrder: orderStatus === "draft",
@@ -254,12 +258,21 @@ export interface ShopView {
   comments: { id: string; channel: Channel; author: string; body: string; publicReply: string | null; conversationId: string | null; createdAt: string }[];
   webhooks: { id: string; channel: Channel; summary: string; receivedAt: string; error: string | null }[];
   news: { id: string; type: (typeof automationEvents.$inferSelect)["type"]; customer: string; createdAt: string; deliveredAt: string | null; error: string | null }[];
-  connections: { model: "live" | "recorded"; n8n: boolean; supabase: boolean };
+  connections: {
+    /** Whose Claude answers: the shop's own key, the one of whoever runs this copy, recordings in the demo, or nobody. */
+    model: "own" | "shared" | "recorded" | "none";
+    n8n: boolean;
+    supabase: boolean;
+    /** What an admin enters in the shop's own Meta app. Null in the demo, for agents, and where no keys can be stored. */
+    webhook: { path: string; verifyToken: string } | null;
+  };
 }
 
 /** Catalogue and connections: what the assistant knows, and what is plugged in. */
-export async function loadShop({ workspaceId }: Member): Promise<ShopView> {
-  const [catalogue, answers, [rule], channels, recentComments, webhooks, news] = await Promise.all([
+export async function loadShop(member: Member): Promise<ShopView> {
+  const { workspaceId, isDemo } = member;
+  const [[workspace], catalogue, answers, [rule], channels, recentComments, webhooks, news] = await Promise.all([
+    db().select({ modelKey: workspaces.modelKey }).from(workspaces).where(eq(workspaces.id, workspaceId)),
     db().select().from(products).where(and(eq(products.workspaceId, workspaceId), eq(products.isArchived, false))).orderBy(asc(products.price), asc(products.sku)),
     db().select({ topic: faqs.topic, question: faqs.question, answer: faqs.answer }).from(faqs).where(eq(faqs.workspaceId, workspaceId)).orderBy(asc(faqs.topic)),
     db().select().from(commentRules).where(eq(commentRules.workspaceId, workspaceId)),
@@ -277,7 +290,12 @@ export async function loadShop({ workspaceId }: Member): Promise<ShopView> {
     comments: recentComments.map(({ id, channel, authorName, body, publicReply, conversationId, createdAt }) => ({ id, channel, author: authorName, body, publicReply, conversationId, createdAt: createdAt.toISOString() })),
     webhooks: webhooks.map(({ id, channel, summary, receivedAt, error }) => ({ id, channel, summary, receivedAt: receivedAt.toISOString(), error })),
     news: news.map(({ id, type, data, createdAt, deliveredAt, error }) => ({ id, type, customer: String(data.customer ?? ""), createdAt: createdAt.toISOString(), deliveredAt: deliveredAt?.toISOString() ?? null, error })),
-    connections: { model: env.ANTHROPIC_API_KEY ? "live" : "recorded", n8n: Boolean(env.N8N_WEBHOOK_URL), supabase: Boolean(env.SUPABASE_URL) },
+    connections: {
+      model: workspace?.modelKey ? "own" : env.ANTHROPIC_API_KEY ? "shared" : isDemo ? "recorded" : "none",
+      n8n: Boolean(env.N8N_WEBHOOK_URL),
+      supabase: Boolean(env.SUPABASE_URL),
+      webhook: !isDemo && canChangeSettings(member) && canKeepSecrets() ? { path: `/api/webhooks/meta/${workspaceId}`, verifyToken: verifyTokenFor(workspaceId) } : null,
+    },
   };
 }
 

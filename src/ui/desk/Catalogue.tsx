@@ -12,8 +12,9 @@ import { Page, Panel } from "../kit/Page";
 import { Skeleton, Tag } from "../kit/Status";
 import { useShop } from "../ShopContext";
 import { AnswerForm, DAYS, ProductForm, ShopForm, type AnswerView, type ProductView } from "./CatalogueForms";
+import { ImportForm } from "./ImportForm";
 
-type Editing = { form: "shop" } | { form: "product"; product: ProductView | null } | { form: "answer"; answer: AnswerView | null };
+type Editing = { form: "shop" } | { form: "import" } | { form: "product"; product: ProductView | null } | { form: "answer"; answer: AnswerView | null };
 
 /** What the assistant is allowed to know, and where the owner writes it. */
 export function Catalogue({ me, revision }: { me: Me; revision: number }) {
@@ -27,6 +28,7 @@ export function Catalogue({ me, revision }: { me: Me; revision: number }) {
       {error ? <p role="alert">{error.message}</p> : data ? <Content catalogue={data} edit={edit} isDrawn={me.isDemo} /> : <Skeleton label="Loading the catalogue…" />}
       {editing?.form === "shop" && <ShopForm shop={shop} onClose={close} />}
       {editing?.form === "product" && <ProductForm product={editing.product} currency={shop.currency} onClose={close} />}
+      {editing?.form === "import" && <ImportForm onClose={close} />}
       {editing?.form === "answer" && <AnswerForm answer={editing.answer} onClose={close} />}
     </Page>
   );
@@ -44,9 +46,12 @@ function Content({ catalogue: { products, faqs }, edit, isDrawn }: { catalogue: 
             Products <span className="font-normal tabular-nums text-muted">{products.length}</span>
           </h2>
           {edit && (
-            <Button look="main" onClick={() => edit({ form: "product", product: null })}>
-              <Plus size={16} aria-hidden /> Add product
-            </Button>
+            <div className="flex gap-2">
+              <Button onClick={() => edit({ form: "import" })}>Import</Button>
+              <Button look="main" onClick={() => edit({ form: "product", product: null })}>
+                <Plus size={16} aria-hidden /> Add product
+              </Button>
+            </div>
           )}
         </div>
         {products.length === 0 && <Empty>No products yet. The assistant can only recommend and quote what is listed here.</Empty>}

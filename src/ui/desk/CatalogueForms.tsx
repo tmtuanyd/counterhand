@@ -1,26 +1,16 @@
 import { Plus, X } from "lucide-react";
 import { useId, useState } from "react";
-import { CURRENCIES, type Currency } from "@/domain/money";
+import type { Currency } from "@/domain/money";
 import type { ShopProfile } from "@/domain/shop";
-import type { DeskAction } from "@/server/desk";
 import type { ShopView } from "@/server/views";
 import { Button } from "../kit/Button";
-import { Choice } from "../kit/Choice";
 import { Dialog } from "../kit/Dialog";
-import { AREA, Editor, FIELD, Labelled } from "../kit/Form";
+import { AREA, CurrencyChoice, Editor, FIELD, Labelled, ZoneList } from "../kit/Form";
 import { Toggle } from "../kit/Toggle";
-import { useAction } from "../useDesk";
+import { read, useEditor } from "./editor";
 
 export type ProductView = ShopView["products"][number];
 export type AnswerView = ShopView["faqs"][number];
-
-/** Saves, and closes the dialog once the server has agreed. What went wrong stays next to the fields. */
-function useEditor(onClose: () => void) {
-  const action = useAction({ isShownInPlace: true });
-  return { save: (change: DeskAction) => action.mutate(change, { onSuccess: onClose }), isBusy: action.isPending, problem: action.error?.message };
-}
-
-const read = (values: FormData, name: string) => String(values.get(name) ?? "").trim();
 
 export function ProductForm({ product, currency, onClose }: { product: ProductView | null; currency: Currency; onClose: () => void }) {
   const { save, ...state } = useEditor(onClose);
@@ -146,19 +136,10 @@ export function ShopForm({ shop, onClose }: { shop: ShopProfile; onClose: () => 
           <textarea name="about" rows={5} maxLength={1500} defaultValue={shop.about} className={AREA} />
         </Labelled>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <span aria-hidden className="font-medium">
-              Currency
-            </span>
-            <Choice<Currency> label="Currency" value={currency} options={CURRENCIES.map((code) => ({ value: code, label: code }))} onChange={setCurrency} className="min-h-10" />
-          </div>
+          <CurrencyChoice value={currency} onChange={setCurrency} />
           <Labelled label="Time zone">
             <input name="timeZone" required list={zones} autoComplete="off" spellCheck={false} defaultValue={shop.timeZone} className={FIELD} />
-            <datalist id={zones}>
-              {Intl.supportedValuesOf("timeZone").map((zone) => (
-                <option key={zone} value={zone} />
-              ))}
-            </datalist>
+            <ZoneList id={zones} />
           </Labelled>
         </div>
         <div className="flex flex-col gap-2 border-t border-line pt-3">

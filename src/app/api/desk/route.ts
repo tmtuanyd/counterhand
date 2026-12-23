@@ -10,6 +10,9 @@ import { loadDesk, revisionOf } from "@/server/views";
 
 export const maxDuration = 60;
 
+/** An imported catalogue is the largest thing a browser sends. */
+const MAX_IMPORT = 600_000;
+
 const querySchema = z.object({ since: z.coerce.number().int().optional(), chat: z.uuid().optional(), phone: z.string().max(40).optional() });
 
 /** The whole desk in one answer, or `null` when nothing has changed since the revision the browser has. */
@@ -26,10 +29,10 @@ export const GET = route(async (request) => {
 
 export const POST = route(async (request) => {
   const member = await currentMember();
-  const result = await act(member, await readBody(request, actionSchema));
+  const result = await act(member, await readBody(request, actionSchema, MAX_IMPORT));
   after(async () => {
     await answerAfterwards(member, result);
     await deliverNews(member.workspaceId);
   });
-  return Response.json({ link: result.link ?? null });
+  return Response.json({ link: result.link ?? null, chatId: result.chatId ?? null });
 });

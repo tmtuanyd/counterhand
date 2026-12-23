@@ -15,22 +15,26 @@ const FILTER_NAMES: Record<Filter, string> = { all: "All", person: "Needs a pers
 
 export function Inbox(props: InboxProps) {
   const { me, desk, isReading, onBack, onPickCustomer, go } = props;
+  // Where only one of the two fits, a new shop shows what to set up instead of an empty list.
+  const showsList = !isReading && !isNewShop(props);
   // The width of the sheet decides, not of the window: the demo's phone may take a part of it.
   return (
     <div className="@container/inbox flex min-h-0 flex-1">
       <div className="flex min-h-0 w-full">
-        <ChatList {...props} className={`${isReading ? "hidden" : "flex"} w-full @min-[720px]:flex @min-[720px]:w-[300px] @min-[720px]:shrink-0 @min-[720px]:border-r`} />
-        <div className={`${isReading ? "flex" : "hidden"} min-w-0 flex-1 flex-col @min-[720px]:flex`}>
+        <ChatList {...props} className={`${showsList ? "flex" : "hidden"} w-full @min-[720px]:flex @min-[720px]:w-[300px] @min-[720px]:shrink-0 @min-[720px]:border-r`} />
+        <div className={`${showsList ? "hidden" : "flex"} min-w-0 flex-1 flex-col @min-[720px]:flex`}>
           {desk.open ? (
             <Thread key={desk.open.id} me={me} desk={desk} chat={desk.open} onBack={onBack} />
           ) : (
-            <Start desk={desk} go={go} onPickCustomer={onPickCustomer} />
+            <Start desk={desk} go={go} isNew={isNewShop(props)} onPickCustomer={onPickCustomer} />
           )}
         </div>
       </div>
     </div>
   );
 }
+
+const isNewShop = ({ desk, onPickCustomer }: InboxProps) => !onPickCustomer && desk.chats.every(({ isTest }) => isTest);
 
 function ChatList({ me, desk, route, go, className }: DeskProps & { className: string }) {
   const { when } = useShop();
@@ -85,11 +89,11 @@ function ChatList({ me, desk, route, go, className }: DeskProps & { className: s
               aria-current={desk.open?.id === chat.id}
               className="flex gap-3 rounded-xl px-2 py-2.5 transition-colors -outline-offset-2 hover:bg-hover aria-[current=true]:bg-picked"
             >
-              <Avatar name={chat.customer} channel={chat.channel} />
+              <Avatar name={chat.customer} channel={chat.isTest ? undefined : chat.channel} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-2">
                   <span className={`min-w-0 flex-1 truncate ${chat.isUnread ? "font-bold" : "font-semibold"}`}>{chat.customer}</span>
-                  <span className="sr-only">{CHANNELS[chat.channel].name}</span>
+                  {chat.isTest ? <Tag>Test</Tag> : <span className="sr-only">{CHANNELS[chat.channel].name}</span>}
                   {chat.isUnread && (
                     <span className="size-2 shrink-0 self-center rounded-full bg-ink">
                       <span className="sr-only">Unread</span>

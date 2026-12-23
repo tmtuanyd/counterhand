@@ -67,3 +67,15 @@ Now the owner writes what the shop is, what it sells and what to ask customers. 
 *Instead of:* a set of fields per trade. Each new trade would be a release.
 
 *Cost:* the model compares sizes itself, where a filter could not go wrong. It sees at most 30 products per search, so a large catalogue depends on good names and descriptions.
+
+## 8. Every shop brings its own accounts
+
+A shop needs access to WhatsApp, Instagram or Messenger, and a model that answers. One shared Meta app for all shops would need Meta's review as a technology provider before the first customer.
+
+So an admin enters the shop's own tokens. Before anything is saved, the app reads the account from Meta with them, which proves that the shop may use it, and nobody can claim somebody else's number. Each shop has its own webhook address, where only its own app secret counts and only its own accounts can be written to.
+
+Tokens and keys are encrypted with AES-256-GCM before they reach the database. The key is an environment variable, and each value is bound to its shop, so a copied database or a value moved to another row opens nothing. The browser never gets them back.
+
+*Instead of:* Meta's embedded sign-up. It is two clicks for the owner, and the right step once a review is worth it.
+
+*Cost:* an owner has to create a Meta app and an Anthropic account. If `SECRETS_KEY` is lost, every shop has to enter its tokens again.

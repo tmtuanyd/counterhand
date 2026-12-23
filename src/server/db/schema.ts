@@ -25,6 +25,8 @@ export const workspaces = pgTable(
     clockOffsetMs: bigint("clock_offset_ms", { mode: "number" }).notNull().default(0),
     /** Grows with every change, so a browser can ask cheaply whether anything is new. */
     revision: bigint("revision", { mode: "number" }).notNull().default(1),
+    /** The shop's own Claude key, sealed by vault.ts. */
+    modelKey: text("model_key"),
     modelRuns: integer("model_runs").notNull().default(0),
     createdAt: at("created_at").notNull().defaultNow(),
     createdFrom: text("created_from"),
@@ -66,6 +68,8 @@ export const accounts = pgTable(
     externalId: text("external_id").notNull().unique(),
     name: text("name").notNull(),
     transport: text("transport").$type<"simulated" | "meta">().notNull().default("simulated"),
+    /** The shop's own Meta token and app secret, sealed by vault.ts. Empty when the tokens come from the environment. */
+    credentials: text("credentials"),
     isAiEnabled: boolean("is_ai_enabled").notNull().default(true),
   },
   (table) => [uniqueIndex("accounts_workspace_channel").on(table.workspaceId, table.channel)],
@@ -124,6 +128,8 @@ export const conversations = pgTable(
     channel: text("channel").$type<Channel>().notNull(),
     handler: text("handler").$type<Handler>().notNull().default("ai"),
     assigneeId: uuid("assignee_id").references(() => people.id, { onDelete: "set null" }),
+    /** The team plays the customer. Nothing is sent, and no number counts it. */
+    isTest: boolean("is_test").notNull().default(false),
     /** Why the assistant stepped aside, in one sentence for the team. */
     handoverReason: text("handover_reason"),
     /** The product of the post when the chat began with a comment. */

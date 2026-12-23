@@ -4,9 +4,10 @@
  */
 import { RealtimeClient } from "@supabase/realtime-js";
 import { strict as assert } from "node:assert";
+import { randomBytes } from "node:crypto";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
-import { chromium } from "@playwright/test";
+import { chromium, type Page } from "@playwright/test";
 import { runMigrations } from "./migrate";
 
 const run = promisify(execFile);
@@ -20,7 +21,7 @@ const { API_URL = "", DB_URL = "", PUBLISHABLE_KEY = "", SECRET_KEY = "" } = sta
 assert(API_URL && DB_URL && PUBLISHABLE_KEY && SECRET_KEY, `Unexpected status: ${Object.keys(status).join(", ")}`);
 await runMigrations(DB_URL);
 
-const env = { ...process.env, DATABASE_URL: DB_URL, SUPABASE_URL: API_URL, SUPABASE_PUBLISHABLE_KEY: PUBLISHABLE_KEY, SUPABASE_SECRET_KEY: SECRET_KEY, APP_URL };
+const env = { ...process.env, DATABASE_URL: DB_URL, SUPABASE_URL: API_URL, SUPABASE_PUBLISHABLE_KEY: PUBLISHABLE_KEY, SUPABASE_SECRET_KEY: SECRET_KEY, APP_URL, SECRETS_KEY: randomBytes(32).toString("base64"), SIGN_UP_CODE: "the-invitation" };
 const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", "4111"], { env, stdio: "inherit" });
 const browser = await chromium.launch();
 try {
@@ -71,6 +72,21 @@ try {
   await page.getByText("Send this link to Jonah Pike").waitFor();
   console.log("ok  an admin invites an agent");
 
+  const owner = await (await browser.newContext()).newPage();
+  await owner.goto(`${APP_URL}/open?code=guessed`);
+  await fillShop(owner, email.replace("mara", "lan"));
+  await owner.getByText("This invitation is not valid any more").waitFor();
+  await owner.goto(`${APP_URL}/open?code=the-invitation`);
+  await fillShop(owner, email.replace("mara", "lan"));
+  await owner.getByLabel("Password").fill(PASSWORD);
+  await owner.getByRole("button", { name: "Save and open the inbox" }).click();
+  await owner.getByRole("heading", { name: "Set up Nhà Gốm" }).waitFor();
+  await owner.getByLabel("Try the assistant").fill("Do you deliver?");
+  await owner.getByRole("button", { name: "Ask" }).click();
+  await owner.getByText("No Claude key is connected").waitFor();
+  assert.equal(await owner.getByRole("list", { name: "Chats" }).getByRole("link").count(), 1);
+  console.log("ok  somebody with the code opens a shop of their own and tries it");
+
   const demo = await browser.newPage();
   const heard = new Promise<void>((resolve) => demo.on("websocket", (socket) => socket.on("framereceived", ({ payload }) => String(payload).includes("revision") && resolve())));
   await demo.goto(APP_URL);
@@ -100,6 +116,14 @@ async function assertNoListening(url: string, apikey: string): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 1500));
   await socket.disconnect();
   assert.equal(rows, 0);
+}
+
+async function fillShop(page: Page, email: string): Promise<void> {
+  await page.getByLabel("Shop").fill("Nhà Gốm");
+  await page.getByLabel("Your name").fill("Lan Pham");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Time zone").fill("Asia/Ho_Chi_Minh");
+  await page.getByRole("button", { name: "Continue" }).click();
 }
 
 async function waitFor(isReady: () => Promise<boolean>): Promise<void> {

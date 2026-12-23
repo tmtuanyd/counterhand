@@ -102,7 +102,10 @@ The app is the only client of the database. On Supabase, row level security with
 
 ## Security
 
-- Webhooks: HMAC over the raw body, compared in constant time. The key of the demo's phone is in this repository, so it only counts for simulated accounts.
+- Webhooks: HMAC over the raw body, compared in constant time. A shop with its own Meta app has its own address and secret.
+- Tokens and keys of shops: encrypted before they are stored, bound to their shop, and never sent to a browser.
+- Trying the assistant: a test chat runs the same code, but nothing leaves the app, no order can be confirmed, and no number counts it.
+- The key of the demo's phone is in this repository, so it only counts for simulated accounts.
 - Prompt injection: customers' texts reach the model as JSON data. More important, no tool can give a discount, refund money or close a sale, so talking the model into one has no effect. Replies with prices that no tool returned are refused.
 - Logins: Supabase Auth, in cookies that scripts cannot read. Roles are read from the database on every request.
 - Browser: a content security policy with a nonce per request, and writes only from the same origin.

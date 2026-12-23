@@ -23,7 +23,7 @@ export function Pipeline({ me, desk, go }: DeskProps) {
   // Mouse and pen. With a keyboard or on a phone, the stage menu in the chat does the same.
   const { money } = useShop();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
-  const leads = desk.chats.map((chat) => (chat.id === moving?.id ? { ...chat, stage: moving.stage } : chat));
+  const leads = desk.chats.filter(({ isTest }) => !isTest).map((chat) => (chat.id === moving?.id ? { ...chat, stage: moving.stage } : chat));
   const held = leads.find(({ id }) => id === heldId);
   const open = leads.filter(({ stage }) => stage !== "won" && stage !== "lost");
 

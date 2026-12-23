@@ -21,13 +21,14 @@ export async function announce(tx: Executor, workspaceId: string, conversationId
       product: products.name,
       value: conversations.value,
       facts: conversations.facts,
+      isTest: conversations.isTest,
     })
     .from(conversations)
     .innerJoin(contacts, eq(contacts.id, conversations.contactId))
     .leftJoin(products, and(eq(products.workspaceId, conversations.workspaceId), eq(products.sku, conversations.interestSku)))
     .where(eq(conversations.id, conversationId));
-  if (!lead) return;
-  const { facts, ...rest } = lead;
+  if (!lead || lead.isTest) return;
+  const { facts, isTest: _, ...rest } = lead;
   await tx.insert(automationEvents).values({
     workspaceId,
     type,

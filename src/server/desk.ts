@@ -8,12 +8,14 @@ import { canSend } from "@/domain/window";
 import { respond } from "./assistant";
 import { announce } from "./automation";
 import { catalogueActions, changeCatalogue, isCatalogueAction } from "./catalogue";
+import { changeConnection, connectionActions, isConnectionAction } from "./connections";
 import { db, type Transaction } from "./db/client";
 import { accounts, activity, commentRules, contacts, conversations, orders, people, products } from "./db/schema";
 import { AppError } from "./errors";
 import { lockConversation, replan, sendMessage, type Conversation } from "./send";
 import type { Member } from "./session";
 import { deleteUser, inviteUser, renewLink } from "./supabase";
+import { clearTest, writeAsTest } from "./trial";
 import { SWITCHED_OFF } from "./webhooks";
 import { readShop, shopNow, touch } from "./workspace";
 
@@ -30,7 +32,10 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("confirm_order"), ...chat }),
   z.object({ type: z.literal("mark_read"), ...chat }),
   z.object({ type: z.literal("set_ai"), channel: z.enum(CHANNELS), isEnabled: z.boolean() }),
+  z.object({ type: z.literal("write_as_test"), text: z.string().trim().min(1).max(500) }),
+  z.object({ type: z.literal("clear_test") }),
   ...catalogueActions,
+  ...connectionActions,
   z.object({ type: z.literal("set_comment_rule"), keywords: z.array(z.string().trim().min(1).max(40)).min(1).max(20), isEnabled: z.boolean() }),
   z.object({ type: z.literal("add_person"), name: z.string().trim().min(1).max(60), email: z.email(), role: z.enum(ROLES) }),
   z.object({ type: z.literal("new_link"), personId: z.uuid() }),
@@ -41,6 +46,8 @@ type Action<Type extends DeskAction["type"]> = Extract<DeskAction, { type: Type 
 /** What the browser needs beyond "done". `answerNext` names a chat the assistant should answer after the request. */
 export interface ActionResult {
   answerNext?: string;
+  /** A chat to open now. */
+  chatId?: string;
   link?: string;
 }
 
@@ -66,10 +73,19 @@ export async function act(member: Member, action: DeskAction): Promise<ActionRes
         await tx.update(conversations).set({ isUnread: false }).where(eq(conversations.id, id));
       });
       return {};
+    case "write_as_test":
+      return writeAsTest(member, action.text);
+    case "clear_test":
+      await clearTest(member);
+      return {};
     default:
       if (!canChangeSettings(member)) throw new AppError("not_allowed", "Only an admin can change this.");
       if (isCatalogueAction(action)) {
         await changeCatalogue(member.workspaceId, action);
+        return {};
+      }
+      if (isConnectionAction(action)) {
+        await changeConnection(member, action);
         return {};
       }
       return changeSettings(member, action);
@@ -110,7 +126,7 @@ async function returnToAi(member: Member, action: Action<"return_to_ai">): Promi
       .select({ isAiEnabled: accounts.isAiEnabled })
       .from(accounts)
       .where(and(eq(accounts.workspaceId, member.workspaceId), eq(accounts.channel, conversation.channel)));
-    if (!account?.isAiEnabled) throw new AppError("conflict", "The assistant is switched off on this channel.");
+    if (!account?.isAiEnabled && !conversation.isTest) throw new AppError("conflict", "The assistant is switched off on this channel.");
     await tx
       .update(conversations)
       .set({ handler: "ai", assigneeId: null, handoverReason: null, turn: conversation.turn + 1 })
@@ -187,6 +203,7 @@ async function moveTo(tx: Transaction, member: Member, conversation: Conversatio
 
 async function confirmOrder(member: Member, action: Action<"confirm_order">): Promise<ActionResult> {
   await onChat(member, action, async (tx, conversation, now) => {
+    if (conversation.isTest) throw new AppError("conflict", "This is a test chat. Its order is not a real one.");
     const [order] = await tx
       .update(orders)
       .set({ status: "confirmed" })

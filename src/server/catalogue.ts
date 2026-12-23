@@ -1,27 +1,23 @@
 import "server-only";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { shopProfileSchema } from "@/domain/shop";
+import { PRODUCT_LIMIT, productSchema, shopProfileSchema, type NewProduct } from "@/domain/shop";
 import { db, type Transaction } from "./db/client";
 import { faqs, products, workspaces } from "./db/schema";
 import { AppError } from "./errors";
 import { touch } from "./workspace";
 
+/** Enough for a small shop. The assistant reads the questions with every answer, so they cannot grow without end. */
+const ANSWER_LIMIT = 60;
 const text = (max: number) => z.string().trim().min(1).max(max);
 
 /** What the owner tells the assistant: the shop, what it sells, and the answers to common questions. */
 export const catalogueActions = [
   z.object({ type: z.literal("save_shop"), profile: shopProfileSchema }),
-  z.object({
-    type: z.literal("save_product"),
-    /** Left out for a new product. */
-    sku: z.string().optional(),
-    name: text(80),
-    summary: z.string().trim().max(300),
-    price: z.number().positive().max(1_000_000_000).multipleOf(0.01),
-    details: z.array(z.object({ label: text(40), value: text(120) })).max(12),
-    stock: z.number().int().min(0).max(1_000_000).nullable(),
-  }),
+  /** `sku` is left out for a new product. */
+  productSchema.extend({ type: z.literal("save_product"), sku: z.string().optional() }),
+  /** A product with a name the shop already has replaces that one. */
+  z.object({ type: z.literal("import_products"), products: z.array(productSchema).min(1).max(PRODUCT_LIMIT) }),
   z.object({ type: z.literal("remove_product"), sku: z.string() }),
   z.object({ type: z.literal("save_answer"), topic: z.string().optional(), question: text(120), answer: text(1000) }),
   z.object({ type: z.literal("remove_answer"), topic: z.string() }),
@@ -32,10 +28,6 @@ export type CatalogueAction = z.infer<(typeof catalogueActions)[number]>;
 export function isCatalogueAction(action: { type: string }): action is CatalogueAction {
   return catalogueActions.some(({ shape }) => shape.type.value === action.type);
 }
-
-/** Enough for a small shop. The assistant reads the questions with every answer, so they cannot grow without end. */
-const PRODUCT_LIMIT = 500;
-const ANSWER_LIMIT = 60;
 
 export async function changeCatalogue(workspaceId: string, action: CatalogueAction): Promise<void> {
   await db().transaction(async (tx) => {
@@ -54,10 +46,14 @@ async function apply(tx: Transaction, workspaceId: string, action: CatalogueActi
     case "save_product": {
       const { type: _, sku, ...product } = action;
       if (sku) return expectOne(await tx.update(products).set(product).where(isProduct(workspaceId, sku)).returning({ sku: products.sku }), "This product is not in the catalogue.");
-      const taken = await tx.select({ sku: products.sku, isArchived: products.isArchived }).from(products).where(eq(products.workspaceId, workspaceId));
-      if (taken.filter(({ isArchived }) => !isArchived).length >= PRODUCT_LIMIT) throw new AppError("conflict", `A shop can have ${PRODUCT_LIMIT} products.`);
-      await tx.insert(products).values({ ...product, workspaceId, sku: freeKey(product.name, taken.map((row) => row.sku)).toUpperCase() });
-      return;
+      return addProducts(tx, workspaceId, [product], await loadKeys(tx, workspaceId));
+    }
+    case "import_products": {
+      const keys = await loadKeys(tx, workspaceId);
+      const known = new Map(keys.filter(({ isArchived }) => !isArchived).map(({ name, sku }) => [name.toLowerCase(), sku]));
+      const isKnown = ({ name }: NewProduct) => known.has(name.toLowerCase());
+      for (const product of action.products.filter(isKnown)) await tx.update(products).set(product).where(isProduct(workspaceId, known.get(product.name.toLowerCase()) ?? ""));
+      return addProducts(tx, workspaceId, action.products.filter((product) => !isKnown(product)), keys);
     }
     case "remove_product":
       return expectOne(await tx.update(products).set({ isArchived: true }).where(isProduct(workspaceId, action.sku)).returning({ sku: products.sku }), "This product is not in the catalogue.");
@@ -72,6 +68,24 @@ async function apply(tx: Transaction, workspaceId: string, action: CatalogueActi
     case "remove_answer":
       return expectOne(await tx.delete(faqs).where(isAnswer(workspaceId, action.topic)).returning({ topic: faqs.topic }), "This answer was already removed.");
   }
+}
+
+type Key = Pick<typeof products.$inferSelect, "sku" | "name" | "isArchived">;
+
+function loadKeys(tx: Transaction, workspaceId: string): Promise<Key[]> {
+  return tx.select({ sku: products.sku, name: products.name, isArchived: products.isArchived }).from(products).where(eq(products.workspaceId, workspaceId));
+}
+
+async function addProducts(tx: Transaction, workspaceId: string, added: NewProduct[], keys: Key[]): Promise<void> {
+  if (added.length === 0) return;
+  if (keys.filter(({ isArchived }) => !isArchived).length + added.length > PRODUCT_LIMIT) throw new AppError("conflict", `A shop can have ${PRODUCT_LIMIT} products.`);
+  const taken = keys.map(({ sku }) => sku);
+  const rows = added.map((product) => {
+    const sku = freeKey(product.name, taken).toUpperCase();
+    taken.push(sku);
+    return { ...product, workspaceId, sku };
+  });
+  await tx.insert(products).values(rows);
 }
 
 const isProduct = (workspaceId: string, sku: string) => and(eq(products.workspaceId, workspaceId), eq(products.sku, sku), eq(products.isArchived, false));

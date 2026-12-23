@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, isNull, lt, notExists, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lt, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { summarise, type ChannelEvent } from "@/channels/events";
 import { parseWebhook } from "@/channels/meta-parse";
@@ -13,27 +13,51 @@ import { db, type Transaction } from "./db/client";
 import { accounts, activity, commentRules, comments, contacts, conversations, messages, posts, products, webhookEvents } from "./db/schema";
 import { env, SIMULATOR_SECRET } from "./env";
 import { logError } from "./log";
-import { handOver, senderFor } from "./send";
+import { openCredentials, senderFor } from "./route";
+import { handOver } from "./send";
 import { readShop, shopNow, touch } from "./workspace";
 
 const MAX_ATTEMPTS = 3;
 export const SWITCHED_OFF = { handler: "waiting", handoverReason: "The assistant is switched off on this channel." } as const;
 
+export interface Accepted {
+  accepted: boolean;
+  /** The shops that have work to do now. */
+  workspaceIds: string[];
+}
+
+type Account = typeof accounts.$inferSelect;
+const REFUSED: Accepted = { accepted: false, workspaceIds: [] };
+
 /**
- * Checks and stores a webhook. Meta wants an answer within 5 seconds and repeats what it does not get
- * answered, so nothing slow happens here. Returns the workspaces that have work to do.
+ * Checks and stores a webhook of the Meta app from the environment, or of the demo's phone. Meta wants an answer
+ * within 5 seconds and repeats what it does not get answered, so nothing slow happens here.
  */
-export async function acceptWebhook(rawBody: string, signature: string | null): Promise<{ accepted: boolean; workspaceIds: string[] }> {
+export async function acceptWebhook(rawBody: string, signature: string | null): Promise<Accepted> {
   const isFromMeta = env.META_APP_SECRET !== undefined && isSignedByMeta(rawBody, signature, env.META_APP_SECRET);
   const isFromSimulator = !isFromMeta && isSignedByMeta(rawBody, signature, SIMULATOR_SECRET);
-  if (!isFromMeta && !isFromSimulator) return { accepted: false, workspaceIds: [] };
-
+  if (!isFromMeta && !isFromSimulator) return REFUSED;
   const events = parseWebhook(JSON.parse(rawBody));
-  if (events.length === 0) return { accepted: true, workspaceIds: [] };
+  const ids = [...new Set(events.map(({ accountId }) => accountId))];
   const known = await db()
     .select()
     .from(accounts)
-    .where(and(inArray(accounts.externalId, [...new Set(events.map(({ accountId }) => accountId))]), eq(accounts.transport, isFromMeta ? "meta" : "simulated")));
+    // A shop with its own Meta app has its own address, and only its own secret counts there.
+    .where(and(inArray(accounts.externalId, ids), eq(accounts.transport, isFromMeta ? "meta" : "simulated"), isNull(accounts.credentials)));
+  return store(events, known);
+}
+
+/** The same for a shop with its own Meta app. Its secret opens its own accounts and no others. */
+export async function acceptShopWebhook(workspaceId: string, rawBody: string, signature: string | null): Promise<Accepted> {
+  const connected = await db()
+    .select()
+    .from(accounts)
+    .where(and(eq(accounts.workspaceId, workspaceId), isNotNull(accounts.credentials)));
+  const signed = connected.filter(({ credentials }) => credentials && isSignedByMeta(rawBody, signature, openCredentials(workspaceId, credentials).appSecret));
+  return signed.length > 0 ? store(parseWebhook(JSON.parse(rawBody)), signed) : REFUSED;
+}
+
+async function store(events: ChannelEvent[], known: Account[]): Promise<Accepted> {
   const rows = await Promise.all(
     events.flatMap((event) => {
       const account = known.find(({ externalId, channel }) => externalId === event.accountId && channel === event.channel);
@@ -106,10 +130,11 @@ async function apply(tx: Transaction, workspaceId: string, event: ChannelEvent, 
   }
 }
 
-async function applyMessage(tx: Transaction, workspaceId: string, event: Extract<ChannelEvent, { type: "message" }>, at: Date): Promise<FollowOn> {
+/** Writes a customer's message down and decides whether the assistant should answer. A test comes from the team, not from Meta. */
+export async function applyMessage(tx: Transaction, workspaceId: string, event: Extract<ChannelEvent, { type: "message" }>, at: Date, { isTest = false } = {}): Promise<FollowOn> {
   const { channel, externalId, from, text } = event;
   const contact = await upsertContact(tx, workspaceId, { channel, externalId: from.id, name: from.name });
-  const conversation = await upsertConversation(tx, { workspaceId, contactId: contact.id, channel, at });
+  const conversation = await upsertConversation(tx, { workspaceId, contactId: contact.id, channel, at, isTest });
   const inserted = await tx
     .insert(messages)
     .values({ workspaceId, conversationId: conversation.id, author: "customer", body: text, externalId, status: "received", createdAt: at })
@@ -202,11 +227,13 @@ async function answerComment(workspaceId: string, commentId: string): Promise<vo
 
   const { account, comment, contactId, messageId, body, reply } = prepared;
   const target = { channel: comment.channel, accountId: account.externalId, commentId: comment.externalId };
-  const recipientId = await handOver(workspaceId, messageId, account.transport, { kind: "private_reply", ...target, text: body });
+  const recipientId = await handOver(workspaceId, messageId, account, { kind: "private_reply", ...target, text: body });
   if (recipientId) await adoptChatId(contactId, recipientId);
-  await senderFor(account.transport)
-    .send({ kind: "public_reply", ...target, text: reply })
-    .catch((error: unknown) => logError("comment.public_reply_failed", error, { workspaceId }));
+  try {
+    await senderFor(account, comment.channel).send({ kind: "public_reply", ...target, text: reply });
+  } catch (error) {
+    logError("comment.public_reply_failed", error, { workspaceId });
+  }
 }
 
 /**
@@ -253,13 +280,13 @@ async function withStoredName(tx: Transaction, workspaceId: string, event: Chann
   return { ...event, from: { ...event.from, name: contact?.name ?? null } };
 }
 
-async function upsertConversation(tx: Transaction, start: { workspaceId: string; contactId: string; channel: typeof conversations.$inferSelect.channel; at: Date; sku?: string }) {
-  const { workspaceId, contactId, channel, at, sku } = start;
+async function upsertConversation(tx: Transaction, start: { workspaceId: string; contactId: string; channel: typeof conversations.$inferSelect.channel; at: Date; sku?: string; isTest?: boolean }) {
+  const { workspaceId, contactId, channel, at, sku, isTest = false } = start;
   const [account] = await tx
     .select({ isAiEnabled: accounts.isAiEnabled })
     .from(accounts)
     .where(and(eq(accounts.workspaceId, workspaceId), eq(accounts.channel, channel)));
-  const isAiEnabled = account?.isAiEnabled ?? false;
+  const isAiEnabled = isTest || (account?.isAiEnabled ?? false);
   await tx
     .insert(conversations)
     .values({
@@ -267,6 +294,7 @@ async function upsertConversation(tx: Transaction, start: { workspaceId: string;
       contactId,
       channel,
       openedFromSku: sku,
+      isTest,
       createdAt: at,
       lastMessageAt: at,
       stageChangedAt: at,

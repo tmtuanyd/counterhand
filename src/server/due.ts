@@ -65,7 +65,7 @@ async function stalledChats(workspaceId: string): Promise<{ id: string }[]> {
         lt(conversations.lastInboundAt, new Date(now.getTime() - STALLED_MS)),
         or(isNull(conversations.lastOutboundAt), gt(conversations.lastInboundAt, conversations.lastOutboundAt)),
         or(isNull(conversations.runLeaseUntil), lt(conversations.runLeaseUntil, new Date())),
-        isAiEnabled(),
+        or(eq(conversations.isTest, true), isAiEnabled()),
         notExists(
           db()
             .select({ one: sql`1` })

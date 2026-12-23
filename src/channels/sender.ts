@@ -1,4 +1,5 @@
 import type { Channel } from "@/domain/types";
+import { callGraph, GraphError, type MetaCredentials } from "./graph";
 import { newExternalId } from "./meta-write";
 
 export type OutgoingMessage = { channel: Channel; accountId: string } & (
@@ -19,40 +20,27 @@ export interface Sent {
   recipientId?: string;
 }
 
-export class SendError extends Error {}
-
 /** For the demo: accepts everything and sends nothing. */
 export const simulatedSender: Sender = {
   send: async ({ channel }) => ({ id: newExternalId(channel) }),
 };
 
-const API = "https://graph.facebook.com/v27.0";
-const TIMEOUT_MS = 10_000;
-
-/** Meta's Graph API. WhatsApp and the two page channels take different bodies for the same thing. */
+/** WhatsApp and the two page channels take different bodies for the same thing. */
 export class GraphSender implements Sender {
   constructor(
-    private readonly tokens: { whatsapp?: string; page?: string },
-    private readonly request: typeof fetch = fetch,
+    private readonly credentials: MetaCredentials,
+    private readonly request?: typeof fetch,
   ) {}
 
   async send(message: OutgoingMessage): Promise<Sent> {
-    const token = message.channel === "whatsapp" ? this.tokens.whatsapp : this.tokens.page;
-    if (!token) throw new SendError(`No access token is set for ${message.channel}.`);
     const { path, body } = toGraphRequest(message);
-    // Not retried here: after a timeout nobody knows whether the customer got the message, and twice is worse than a visible failure.
-    const response = await this.request(`${API}/${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    }).catch((error: unknown) => {
-      throw new SendError(error instanceof Error && error.name === "TimeoutError" ? "Meta did not answer in time. The message may have arrived." : "Meta could not be reached.");
+    const answer = await callGraph(path, this.credentials, body, this.request).catch((error: unknown) => {
+      // Not repeated: the same message twice is worse than a failure the team can see.
+      if (error instanceof GraphError && error.isTimeout) throw new GraphError(`${error.message} The message may have arrived.`, true);
+      throw error;
     });
-    const answer: unknown = await response.json().catch(() => null);
-    if (!response.ok) throw new SendError(readError(answer) ?? `Meta answered with status ${response.status}.`);
     const sent = readSent(answer);
-    if (!sent) throw new SendError("Meta accepted the message but sent no id.");
+    if (!sent) throw new GraphError("Meta accepted the message but sent no id.");
     return sent;
   }
 }
@@ -96,10 +84,4 @@ function readSent(answer: unknown): Sent | null {
 /** People who hide their WhatsApp number are addressed by user id, in another field. */
 function whatsappRecipient(to: string) {
   return /^\d+$/.test(to) ? { to } : { recipient: to };
-}
-
-function readError(answer: unknown): string | null {
-  if (!answer || typeof answer !== "object") return null;
-  const { error } = answer as { error?: { message?: string } };
-  return error?.message ?? null;
 }

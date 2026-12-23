@@ -33,12 +33,12 @@ export async function loadStats(workspaceId: string): Promise<StatsView> {
     profile: { timeZone: zone },
   } = await readShop(db(), workspaceId);
   const since = sql`(date_trunc('day', ${now.toISOString()}::timestamptz at time zone ${zone}::text) - make_interval(days => ${STATS_DAYS - 1})) at time zone ${zone}::text`;
-  const chats = sql`select * from conversations where workspace_id = ${workspaceId} and created_at >= ${since}`;
+  const chats = sql`select * from conversations where workspace_id = ${workspaceId} and not is_test and created_at >= ${since}`;
   const answers = sql`
     select question.conversation_id, answer.author, answer.person_id, extract(epoch from answer.created_at - question.created_at)::float as seconds
     from (
       select m.*, lag(m.author) over (partition by m.conversation_id order by m.seq) as before
-      from messages m where m.workspace_id = ${workspaceId}
+      from messages m join conversations c on c.id = m.conversation_id where m.workspace_id = ${workspaceId} and not c.is_test
     ) question
     join lateral (
       select author, person_id, created_at from messages later
@@ -79,7 +79,7 @@ export async function loadStats(workspaceId: string): Promise<StatsView> {
     rows<StatsView["team"][number]>(sql`
       with chats as (${chats}), answers as (${answers})
       select p.id, p.name, p.role,
-        (select count(*)::int from conversations c where c.assignee_id = p.id and c.handler = 'person' and c.stage not in ('won', 'lost')) as open,
+        (select count(*)::int from conversations c where c.assignee_id = p.id and not c.is_test and c.handler = 'person' and c.stage not in ('won', 'lost')) as open,
         count(chats.id)::int as chats,
         (select percentile_cont(0.5) within group (order by seconds) from answers where answers.person_id = p.id) as answer,
         count(chats.id) filter (where chats.stage = 'won')::int as won,

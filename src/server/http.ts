@@ -21,12 +21,12 @@ export function route(handler: Handler): Handler {
 
 const MAX_BODY = 20_000;
 
-export async function readBody<Schema extends z.ZodType>(request: Request, schema: Schema): Promise<z.infer<Schema>> {
+export async function readBody<Schema extends z.ZodType>(request: Request, schema: Schema, maxLength = MAX_BODY): Promise<z.infer<Schema>> {
   // Browsers send this header with every request a page makes. Another site cannot use the visitor's cookie.
   const origin = request.headers.get("sec-fetch-site");
   if (origin && origin !== "same-origin") throw new AppError("not_allowed", "Requests from other sites are not accepted.");
   const text = await request.text();
-  if (text.length > MAX_BODY) throw new AppError("invalid", "The request is too large.");
+  if (text.length > maxLength) throw new AppError("invalid", "The request is too large.");
   const parsed = schema.safeParse(parseJson(text));
   if (!parsed.success) {
     const [issue] = parsed.error.issues;

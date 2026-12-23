@@ -1,5 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
+import { CURRENCIES, type Currency } from "@/domain/money";
 import { Button } from "./Button";
+import { Choice } from "./Choice";
 
 /** The look of every text field on the desk. 16 px on small screens, or iOS zooms in. */
 export const FIELD = "min-h-10 w-full min-w-0 rounded-[9px] border border-line bg-raised px-3 text-base transition-colors placeholder:text-muted focus:border-muted disabled:opacity-60 lg:text-sm";
@@ -15,7 +17,32 @@ export function Labelled({ label, hint, className = "", children }: { label: str
   );
 }
 
+export function CurrencyChoice({ value, onChange }: { value: Currency; onChange: (currency: Currency) => void }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <span aria-hidden className="font-medium">
+        Currency
+      </span>
+      <Choice<Currency> label="Currency" value={value} options={CURRENCIES.map((code) => ({ value: code, label: code }))} onChange={onChange} className="min-h-10" />
+    </div>
+  );
+}
+
+/** Suggestions for a time zone field. The browser filters them while somebody types. */
+export function ZoneList({ id }: { id: string }) {
+  return (
+    <datalist id={id}>
+      {Intl.supportedValuesOf("timeZone").map((zone) => (
+        <option key={zone} value={zone} />
+      ))}
+    </datalist>
+  );
+}
+
 interface EditorProps {
+  saveLabel?: string;
+  /** False while there is nothing to save. */
+  isReady?: boolean;
   onSave: (values: FormData) => void;
   onCancel: () => void;
   isBusy: boolean;
@@ -26,7 +53,7 @@ interface EditorProps {
 }
 
 /** The body of a dialog: fields that scroll, with the buttons always in sight. */
-export function Editor({ onSave, onCancel, isBusy, problem, remove, children }: EditorProps) {
+export function Editor({ saveLabel = "Save", isReady = true, onSave, onCancel, isBusy, problem, remove, children }: EditorProps) {
   const [isSure, setIsSure] = useState(false);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -46,8 +73,8 @@ export function Editor({ onSave, onCancel, isBusy, problem, remove, children }: 
         )}
         <div className="ml-auto flex gap-2">
           <Button onClick={onCancel}>Cancel</Button>
-          <Button type="submit" look="main" disabled={isBusy}>
-            Save
+          <Button type="submit" look="main" disabled={isBusy || !isReady}>
+            {saveLabel}
           </Button>
         </div>
       </footer>

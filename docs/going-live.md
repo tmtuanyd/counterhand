@@ -17,18 +17,42 @@ Supabase pauses projects on its free plan after about a week without use. A real
 
 Any host for Node works. On Vercel, the build command `npm run vercel-build` also applies migrations. Answers run after the webhook response for up to 60 seconds, so the plan must allow that.
 
-Set `APP_URL` to the public address and `ANTHROPIC_API_KEY` to a key of an organisation with 30-day data retention, which the model requires. `LIVE_RUNS_PER_DAY` caps the assistant at 300 answers a day; after that, chats go to the team. Tell customers in the privacy notice that Anthropic and Meta process their messages.
+| Variable | Value |
+| --- | --- |
+| `APP_URL` | The public address |
+| `SECRETS_KEY` | `openssl rand -base64 32`. Encrypts the tokens that shops enter. Keep a copy: without it, every shop has to enter them again |
+| `SIGN_UP_CODE` | A long random text. Whoever has it can open a shop. Change it to end old invitations |
+| `SHOP_LIMIT` | How many shops may be opened, 50 unless you change it |
 
-## 3. Meta
+Shops pay for answers with their own Claude key, so their limit is the one they set there. A key in `ANTHROPIC_API_KEY` serves the demo and every shop without a key; `LIVE_RUNS_PER_DAY` caps it at 300 answers a day in total.
 
-1. Create a business app with the WhatsApp, Instagram and Messenger products, and connect the number, the account and the page.
-2. Choose a random `META_VERIFY_TOKEN`. Set it and `META_APP_SECRET` in the app first.
-3. Enter `https://<your address>/api/webhooks/meta` as the webhook, with that token. Subscribe to `messages` for WhatsApp, `messages` and `comments` for Instagram, `messages` and `feed` for the page.
-4. Create long-lived tokens: `WHATSAPP_ACCESS_TOKEN` from a system user, `META_PAGE_ACCESS_TOKEN` for the page.
-5. Submit a message template named `quiet_lead_followup` in English, with two variables. Its text must match `followUp` in [src/domain/follow-up.ts](../src/domain/follow-up.ts).
-6. Ask for advanced access to the messaging and comment permissions. Until Meta has reviewed the app, only people with a role in it can be answered.
+## 3. Open a shop
 
-## 4. Open the shop
+Send the owner `https://<your address>/open?code=<SIGN_UP_CODE>`. They enter the shop's name, currency and time zone, and choose a password. The email address is not confirmed, so give the link only to people you know.
+
+The shop opens empty, and its inbox lists what is missing:
+
+1. **Catalogue**: describe the shop, add products or import them from a CSV file, answer the common questions. The assistant knows nothing else.
+2. **Connections, Claude**: a key from [platform.claude.com](https://platform.claude.com). Its organisation needs 30-day data retention, which the model requires. Set a spending limit there.
+3. **Try the assistant** in the inbox. Nothing is sent to anybody.
+4. **Connections, channels**: see below.
+5. **Connections, team**: invite everyone else.
+
+Tell customers in the privacy notice that Anthropic and Meta process their messages.
+
+## 4. Connect Meta
+
+The shop's own app at [developers.facebook.com](https://developers.facebook.com), of the type business.
+
+1. Add the products WhatsApp, Instagram and Messenger, as needed.
+2. In Counterhand, press Connect beside the channel. It shows a webhook address and a verify token. Enter both in the Meta app, and subscribe to `messages` for WhatsApp, `messages` and `comments` for Instagram, `messages` and `feed` for the page.
+3. Copy the ids, the token and the app secret into Counterhand. For daily work, use the token of a system user for WhatsApp and a long-lived token for the page. The ones Meta shows first end within a day.
+4. For follow-ups after 24 hours, submit a message template named `quiet_lead_followup` in English, with two variables. Its text must match `followUp` in [src/domain/follow-up.ts](../src/domain/follow-up.ts).
+5. Ask for advanced access to the messaging and comment permissions. Until Meta has reviewed the app, only people with a role in it can be answered. WhatsApp's test number writes to up to five numbers you confirm.
+
+### One Meta app for a single shop
+
+Whoever runs Counterhand for one shop only can keep everything in the environment instead: `ANTHROPIC_API_KEY`, `META_APP_SECRET`, `META_VERIFY_TOKEN`, `WHATSAPP_ACCESS_TOKEN` and `META_PAGE_ACCESS_TOKEN`, with `https://<your address>/api/webhooks/meta` as the webhook. This opens the shop and prints a link where the first admin chooses a password:
 
 ```sh
 npm run connect -- --shop "Tidewater Bikes" --name "Mara Lindqvist" --email mara@example.com \
@@ -36,11 +60,26 @@ npm run connect -- --shop "Tidewater Bikes" --name "Mara Lindqvist" --email mara
   --whatsapp <phone number id> --instagram <account id> --page <page id>
 ```
 
-It prints a link where the first admin chooses a password. The channels can be left out and follow later. Everyone else is invited under Connections.
+## 5. The schedule
 
-The shop opens empty. Under Catalogue, the admin describes it and adds products and answers. The assistant knows nothing else.
+Follow-ups, and chats that a crashed request left behind, need a call every few minutes. **Without it, no follow-ups are sent.** Set `AUTOMATION_TOKEN` in the app, then choose one of two ways.
 
-## 5. n8n
+### Supabase
+
+Switch on the extensions `pg_cron` and `pg_net`, then run this once in the SQL editor:
+
+```sql
+select vault.create_secret('<AUTOMATION_TOKEN>', 'automation_token');
+select cron.schedule('counterhand-due', '*/5 * * * *', $$
+  select net.http_post(
+    url := 'https://<your address>/api/automation/due',
+    headers := jsonb_build_object('authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'automation_token')),
+    timeout_milliseconds := 60000
+  )
+$$);
+```
+
+### n8n
 
 `compose.yaml` runs n8n with the three workflows inside:
 
@@ -58,8 +97,6 @@ With n8n Cloud, import the files in [n8n/workflows](../n8n/workflows), create th
 | Tell the team | A person is needed, a lead is qualified or won, a visit is booked, an order drafted | Posts one line to the team chat |
 | Send due follow-ups | Every 5 minutes | Asks the app to send follow-ups and pick up stalled chats |
 | Morning numbers | 8:30, Tuesday to Saturday | Posts the numbers of the last 14 days |
-
-**Without the schedule, no follow-ups are sent.**
 
 ## Change more than the catalogue
 

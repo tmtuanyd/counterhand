@@ -3,10 +3,13 @@ import type { DeskView } from "@/server/views";
 import { needsPerson } from "./chats";
 import type { InboxProps } from "./Desk";
 import { Setup } from "./Setup";
+import { TryIt } from "./TryIt";
 
 interface Props {
   desk: DeskView;
   go: InboxProps["go"];
+  /** A real shop that no customer has written to. */
+  isNew: boolean;
   onPickCustomer: InboxProps["onPickCustomer"];
 }
 
@@ -18,9 +21,17 @@ interface Idea {
 }
 
 /** Before a chat is open. In the demo it says what there is to see. */
-export function Start({ desk, go, onPickCustomer }: Props) {
-  if (!onPickCustomer && desk.chats.length === 0) return <Setup revision={desk.revision} go={go} />;
-  if (!onPickCustomer) return <p className="m-auto max-w-xs p-6 text-center text-muted">Open a chat from the list. New messages appear here as they arrive.</p>;
+export function Start({ desk, go, isNew, onPickCustomer }: Props) {
+  const testChatId = desk.chats.find(({ isTest }) => isTest)?.id;
+  if (isNew) return <Setup revision={desk.revision} testChatId={testChatId} go={go} />;
+  if (!onPickCustomer) {
+    return (
+      <div className="m-auto flex w-full max-w-[460px] flex-col gap-6 p-6">
+        <p className="text-center text-muted">Open a chat from the list. New messages appear here as they arrive.</p>
+        <TryIt chatId={testChatId} go={go} />
+      </div>
+    );
+  }
   const waiting = desk.chats.find(needsPerson);
   const ideas: Idea[] = [
     { icon: MessageCircle, title: "Sell a bike", text: "Send Imogen's messages from the phone, up to a booked test ride.", onClick: () => onPickCustomer("commuter") },

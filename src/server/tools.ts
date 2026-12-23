@@ -107,7 +107,7 @@ const handlers: Handlers = {
       if (delivery === "delivery" && profile.deliveryFee === null) throw new ToolRefusal("The shop does not deliver. Offer pickup.");
       const deliveryFee = delivery === "delivery" ? (profile.deliveryFee ?? 0) : 0;
       const total = roundMoney(product.price * quantity + deliveryFee);
-      const number = `${1001 + (await countOrders(tx, context.workspaceId))}`;
+      const number = await nextOrderNumber(tx, context.workspaceId);
       const [order] = await tx
         .insert(orders)
         .values({ workspaceId: context.workspaceId, conversationId: conversation.id, number, sku: product.sku, quantity, total, delivery, createdAt: now })
@@ -161,9 +161,9 @@ async function findProduct(tx: Transaction, workspaceId: string, sku: string) {
   return product;
 }
 
-async function countOrders(tx: Transaction, workspaceId: string): Promise<number> {
-  const [row] = await tx.select({ count: sql<number>`count(*)::int` }).from(orders).where(eq(orders.workspaceId, workspaceId));
-  return row?.count ?? 0;
+async function nextOrderNumber(tx: Transaction, workspaceId: string): Promise<string> {
+  const [row] = await tx.select({ highest: sql<number>`coalesce(max(${orders.number}::int), 1000)` }).from(orders).where(eq(orders.workspaceId, workspaceId));
+  return String((row?.highest ?? 1000) + 1);
 }
 
 async function note(tx: Transaction, { workspaceId, conversationId }: ToolContext, text: string, createdAt: Date): Promise<void> {

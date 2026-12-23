@@ -37,11 +37,12 @@ export const api = {
   },
   shop: () => request<ShopView>("/api/shop"),
   stats: () => request<StatsView>("/api/stats"),
-  act: (action: DeskAction) => request<{ link: string | null }>("/api/desk", { body: action }),
+  act: (action: DeskAction) => request<{ link: string | null; chatId: string | null }>("/api/desk", { body: action }),
   writeAsCustomer: (script: string, text: string | null) => request<null>("/api/phone", { body: { script, text } }),
   skipClock: (to: "next_follow_up" | "tomorrow") => request<null>("/api/clock", { body: { to } }),
   demo: (action: { type: "switch_person"; personId: string } | { type: "start_over" }) => request<null>("/api/demo", { body: action }),
   signIn: (email: string, password: string) => request<null>("/api/sign-in", { body: { email, password } }),
   signOut: () => request<null>("/api/sign-out", { body: {} }),
+  open: (body: { code: string; shop: string; name: string; email: string; currency: string; timeZone: string }) => request<{ path: string }>("/api/open", { body }),
   welcome: (body: { type: string; token: string; password: string }) => request<null>("/api/welcome", { body }),
 };

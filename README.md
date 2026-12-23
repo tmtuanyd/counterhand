@@ -1,6 +1,6 @@
 # Counterhand
 
-One inbox for WhatsApp, Instagram and Messenger. An AI assistant answers customers from the shop's own catalogue, qualifies them, books visits and drafts orders. When a person is needed, it steps aside and the team takes over. A shop of any trade writes its products, prices and answers in the app.
+One inbox for WhatsApp, Instagram and Messenger. An AI assistant answers customers from the shop's own catalogue, qualifies them, books visits and drafts orders. When a person is needed, it steps aside and the team takes over. A shop of any trade writes its products, prices and answers in the app, and connects its own Meta app and Claude key there.
 
 **Live demo: <https://counterhand-desk.vercel.app>** Every visitor gets their own copy of the shop, without an account.
 
@@ -57,7 +57,7 @@ npm run dev        # http://localhost:4108, starts its own Postgres on 54348
 ### What has been tested, and what has not
 
 - The assistant's answers in the demo are real runs of `claude-opus-5-6`, recorded through the Claude Agent SDK. The demo replays them, while the tools run again on your copy of the shop. When you have changed a price or a free time is gone, the recorded words no longer fit and the chat goes to a person instead. Free text goes to a person too, unless `ANTHROPIC_API_KEY` is set.
-- The phone in the demo builds and signs the same requests Meta sends, and they pass through the same code. **It has not yet been connected to a real Meta account.** The formats follow Meta's documentation for Graph API v27.0.
+- The phone in the demo builds and signs the same requests Meta sends, and they pass through the same code. **It has not yet been connected to a real Meta account.** The formats follow Meta's documentation for Graph API v27.0, and connecting an account is tested against a stand-in.
 - The direct path to the Claude API is tested with a stand-in, not yet with the real service.
 - The n8n workflows and the Supabase parts run in CI on the real software. The live demo runs on hosted Supabase, without n8n: its Connections page shows the news that would be sent.
 
@@ -79,13 +79,14 @@ npm run dev        # http://localhost:4108, starts its own Postgres on 54348
 - **A message is stored before it is sent, and never sent twice automatically.** The cost: after a crash a person may have to look. [ADR 3](docs/decisions.md#3-store-then-send-once)
 - **n8n gets the automations around the chat, not the chat.** The cost: two places to look. [ADR 4](docs/decisions.md#4-what-belongs-in-n8n)
 - **One assistant for every trade.** Sizes, materials or servings are free text that the owner names. The cost: no filter by weight or size, the model reads the list. [ADR 7](docs/decisions.md#7-one-assistant-for-every-trade)
+- **Each shop brings its own Meta app and Claude key.** They are stored encrypted, and one shop's key opens nothing of another's. The cost: an owner has to create both accounts. [ADR 8](docs/decisions.md#8-every-shop-brings-its-own-accounts)
 - **Supabase tables are closed to browsers.** The cost: every read goes through the app's server. [ADR 5](docs/decisions.md#5-supabase-without-its-data-api)
 
 ## Limits
 
 - Text only: no images, voice messages or documents.
 - The assistant answers in the customer's language. Automatic texts, such as follow-ups and the message before a person takes over, are in English only.
-- Products are typed in one by one, up to 500, without photos. Which post shows which product is set in the database.
+- Up to 500 products per shop, typed in or imported from CSV, without photos. Which post shows which product is set in the database.
 - Eight currencies. The check of prices in replies knows how these are written in English, in Vietnamese and in most of Europe.
 - Instagram and Messenger send no name with a message, so new customers there are listed as "Unknown" until they comment. Asking Meta for the profile is not built.
 - One WhatsApp number, one Instagram account and one page per shop.

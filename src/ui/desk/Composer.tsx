@@ -8,6 +8,8 @@ import { useAction } from "../useDesk";
 
 export function Composer({ me, chat }: { me: Me; chat: OpenChat }) {
   const [text, setText] = useState("");
+  // In a test chat the team plays both sides.
+  const [isCustomer, setIsCustomer] = useState(chat.isTest);
   const action = useAction();
   const { id: conversationId, handler, handoverReason, writing } = chat;
   const isMine = handler === "person" && chat.assigneeId === me.id;
@@ -16,7 +18,7 @@ export function Composer({ me, chat }: { me: Me; chat: OpenChat }) {
     const words = text.trim();
     if (!words || action.isPending) return;
     // The text stays until the server has it, so nothing is lost when it says no.
-    action.mutate({ type: "reply", conversationId, text: words }, { onSuccess: () => setText("") });
+    action.mutate(isCustomer ? { type: "write_as_test", text: words } : { type: "reply", conversationId, text: words }, { onSuccess: () => setText("") });
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -30,7 +32,7 @@ export function Composer({ me, chat }: { me: Me; chat: OpenChat }) {
 
   if (!canWorkOn(me, chat)) return <p className="border-t border-line px-5 py-4 text-muted">A colleague has this chat. Only they or an admin can write here.</p>;
 
-  const actions = (
+  const actions = isCustomer ? null : (
     <>
       {!isMine && (
         <Button look="bare" disabled={action.isPending} onClick={() => action.mutate({ type: "take_over", conversationId })}>
@@ -54,20 +56,21 @@ export function Composer({ me, chat }: { me: Me; chat: OpenChat }) {
           <b className="font-semibold">Needs a person.</b> {handoverReason}
         </p>
       )}
-      {writing.canWrite ? (
+      {writing.canWrite || isCustomer ? (
         <form onSubmit={submit} className={`border border-line bg-raised shadow-card transition-colors focus-within:border-muted ${handler === "waiting" ? "rounded-b-2xl" : "rounded-2xl"}`}>
           <textarea
             name="message"
-            aria-label="Your message"
+            aria-label={isCustomer ? "Message as the customer" : "Your message"}
             rows={1}
             maxLength={2000}
             value={text}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={sendWithEnter}
-            placeholder={isMine ? "Write a message…" : handler === "ai" ? "Write to take over from the assistant…" : "Write to take this chat…"}
+            placeholder={isCustomer ? "Write as the customer…" : isMine ? "Write a message…" : handler === "ai" ? "Write to take over from the assistant…" : "Write to take this chat…"}
             className="block field-sizing-content max-h-40 min-h-11 w-full resize-none bg-transparent px-4 pt-3 text-base outline-none placeholder:text-muted @min-[560px]:text-[15px]"
           />
           <div className="flex items-center gap-1 p-1.5">
+            {chat.isTest && <Sides isCustomer={isCustomer} onChange={setIsCustomer} />}
             {actions}
             <Button type="submit" look="main" disabled={!text.trim() || action.isPending} className="ml-auto">
               Send <ArrowUp size={16} aria-hidden />
@@ -87,6 +90,24 @@ export function Composer({ me, chat }: { me: Me; chat: OpenChat }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function Sides({ isCustomer, onChange }: { isCustomer: boolean; onChange: (isCustomer: boolean) => void }) {
+  return (
+    <div role="group" aria-label="Write as" className="flex rounded-[9px] bg-hover p-0.5">
+      {[true, false].map((side) => (
+        <button
+          key={String(side)}
+          type="button"
+          aria-pressed={isCustomer === side}
+          onClick={() => onChange(side)}
+          className="min-h-8 rounded-[7px] px-2.5 text-[13px] font-medium text-muted transition-colors aria-pressed:bg-raised aria-pressed:text-ink aria-pressed:shadow-card"
+        >
+          {side ? "Customer" : "You"}
+        </button>
+      ))}
     </div>
   );
 }

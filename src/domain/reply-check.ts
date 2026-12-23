@@ -70,7 +70,7 @@ function percentagesIn(text: string): number[] {
 }
 
 /** Reads 2,890.50 and 2.890,50 alike: a last group of one or two digits is the fraction. */
-function toNumber(digits: string): number {
+export function toNumber(digits: string): number {
   const fraction = /[.,](\d{1,2})$/.exec(digits)?.[1];
   const whole = (fraction ? digits.slice(0, -fraction.length - 1) : digits).replace(/\D/g, "");
   return Number(`${whole}.${fraction ?? 0}`);

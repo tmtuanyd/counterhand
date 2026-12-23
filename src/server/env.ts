@@ -13,6 +13,16 @@ const schema = z.object({
   WHATSAPP_ACCESS_TOKEN: optional,
   META_PAGE_ACCESS_TOKEN: optional,
   ANTHROPIC_API_KEY: optional,
+  /** Encrypts the tokens and keys that shops enter. 32 random bytes in base64: `openssl rand -base64 32`. */
+  SECRETS_KEY: optional.transform((value, context) => {
+    if (!value) return undefined;
+    const bytes = Buffer.from(value, "base64");
+    if (bytes.length !== 32) context.addIssue("SECRETS_KEY must be 32 bytes in base64.");
+    return bytes;
+  }),
+  /** Whoever has it can open a shop at /open. Without it, nobody can. */
+  SIGN_UP_CODE: optional,
+  SHOP_LIMIT: count(50),
   /** n8n's webhook for our news, and the token it expects with it. */
   N8N_WEBHOOK_URL: optional,
   N8N_WEBHOOK_TOKEN: optional,

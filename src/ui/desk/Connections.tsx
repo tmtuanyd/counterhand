@@ -1,9 +1,9 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Check, CircleAlert, Copy } from "lucide-react";
+import { Check, CircleAlert } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { AUTOMATION_LABELS } from "@/domain/automation";
 import { canChangeSettings } from "@/domain/permissions";
-import { ROLES, type Role } from "@/domain/types";
+import { CHANNELS as CHANNEL_IDS, ROLES, type Channel, type Role } from "@/domain/types";
 import type { DeskView, ShopView } from "@/server/views";
 import { api } from "../api";
 import type { Me } from "../App";
@@ -11,6 +11,7 @@ import { Avatar } from "../kit/Avatar";
 import { Button } from "../kit/Button";
 import { ChannelGlyph, CHANNELS } from "../kit/Channel";
 import { Choice } from "../kit/Choice";
+import { CopyButton } from "../kit/Copy";
 import { FIELD } from "../kit/Form";
 import { Page, Panel } from "../kit/Page";
 import { Skeleton, Tag } from "../kit/Status";
@@ -18,6 +19,7 @@ import { Toggle } from "../kit/Toggle";
 import { ROLE_NAMES } from "../names";
 import { useShop } from "../ShopContext";
 import { useAction } from "../useDesk";
+import { PageForm, Secret, WhatsAppForm } from "./ConnectForms";
 
 export function Connections({ me, desk }: { me: Me; desk: DeskView }) {
   const { data, error } = useQuery({ queryKey: ["shop", desk.revision], queryFn: api.shop, placeholderData: keepPreviousData });
@@ -35,7 +37,8 @@ function Content({ me, desk, shop }: { me: Me; desk: DeskView; shop: ShopView })
   const when = (at: string) => whenShown(at, desk.now);
   return (
     <>
-      <Channels accounts={shop.accounts} mayChange={mayChange} />
+      <Channels shop={shop} isDemo={me.isDemo} mayChange={mayChange} />
+      {mayChange && shop.connections.model !== "recorded" && !me.isDemo && <Model model={shop.connections.model} canStore={shop.connections.webhook !== null} />}
       <CommentRule key={JSON.stringify(shop.rule)} rule={shop.rule} mayChange={mayChange} />
       <div className="grid gap-4 @3xl:grid-cols-2">
         <Panel
@@ -65,35 +68,116 @@ function Content({ me, desk, shop }: { me: Me; desk: DeskView; shop: ShopView })
   );
 }
 
-function Channels({ accounts, mayChange }: { accounts: ShopView["accounts"]; mayChange: boolean }) {
-  const action = useAction();
-  if (accounts.length === 0) return <p className="rounded-2xl bg-wash px-4 py-6 text-center text-muted">No channel is connected yet. Until then, no messages come in.</p>;
+function Channels({ shop, isDemo, mayChange }: { shop: ShopView; isDemo: boolean; mayChange: boolean }) {
+  const [form, setForm] = useState<"whatsapp" | "page" | null>(null);
+  const { webhook } = shop.connections;
+  const missing = isDemo ? [] : CHANNEL_IDS.filter((channel) => !shop.accounts.some((account) => account.channel === channel));
+  const connect = (channel: Channel) => setForm(channel === "whatsapp" ? "whatsapp" : "page");
   return (
-    <ul aria-label="Channels" className="grid gap-4 @2xl:grid-cols-3">
-      {accounts.map(({ channel, name, transport, isAiEnabled }) => (
-        <li key={channel} className="flex flex-col gap-4 rounded-2xl border border-line bg-raised p-4">
-          <div className="flex items-start gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl" style={{ background: CHANNELS[channel].color }}>
-              <ChannelGlyph channel={channel} size={20} color="#fff" isDecoration />
-            </span>
-            <div className="min-w-0 flex-1">
-              <h2 className="text-base">{CHANNELS[channel].name}</h2>
-              <p className="truncate text-muted">{name}</p>
-            </div>
-            {transport === "meta" ? <Tag tone="good">Connected</Tag> : <Tag>Simulated</Tag>}
+    <>
+      <ul aria-label="Channels" className="grid gap-4 @2xl:grid-cols-3">
+        {shop.accounts.map((account) => (
+          <Connected key={account.channel} account={account} mayChange={mayChange} onReplace={webhook ? () => connect(account.channel) : null} />
+        ))}
+        {missing.map((channel) => (
+          <ChannelCard key={channel} channel={channel} text="Not connected">
+            <Button disabled={!webhook} onClick={() => connect(channel)} className="flex-1" aria-label={`Connect ${CHANNELS[channel].name}`}>
+              Connect
+            </Button>
+          </ChannelCard>
+        ))}
+      </ul>
+      {!isDemo && mayChange && !webhook && <p className="rounded-xl bg-alert-soft px-4 py-3 text-alert-ink">This copy of Counterhand cannot store keys yet. Whoever runs it has to set SECRETS_KEY.</p>}
+      {webhook && form === "whatsapp" && <WhatsAppForm webhook={webhook} onClose={() => setForm(null)} />}
+      {webhook && form === "page" && <PageForm webhook={webhook} onClose={() => setForm(null)} />}
+    </>
+  );
+}
+
+function ChannelCard({ channel, text, status, children }: { channel: Channel; text: string; status?: ReactNode; children: ReactNode }) {
+  return (
+    <li className="flex flex-col gap-4 rounded-2xl border border-line bg-raised p-4">
+      <div className="flex items-start gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl" style={{ background: CHANNELS[channel].color }}>
+          <ChannelGlyph channel={channel} size={20} color="#fff" isDecoration />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-base">{CHANNELS[channel].name}</h2>
+          <p className="truncate text-muted">{text}</p>
+        </div>
+        {status}
+      </div>
+      <div className="mt-auto flex flex-wrap gap-2 border-t border-line pt-2.5">{children}</div>
+    </li>
+  );
+}
+
+function Connected({ account, mayChange, onReplace }: { account: ShopView["accounts"][number]; mayChange: boolean; onReplace: (() => void) | null }) {
+  const { channel, name, transport, isAiEnabled } = account;
+  const action = useAction();
+  const [isSure, setIsSure] = useState(false);
+  return (
+    <ChannelCard channel={channel} text={name} status={transport === "meta" ? <Tag tone="good">Connected</Tag> : <Tag>Simulated</Tag>}>
+      <div className="flex w-full *:flex-1 *:justify-between">
+        <Toggle
+          label="Assistant answers"
+          fullLabel={`Assistant answers on ${CHANNELS[channel].name}`}
+          isOn={isAiEnabled}
+          isDisabled={!mayChange || action.isPending}
+          onChange={(isEnabled) => action.mutate({ type: "set_ai", channel, isEnabled })}
+        />
+      </div>
+      {onReplace && (
+        <>
+          <Button look="bare" onClick={onReplace} className="-ml-3">
+            New token
+          </Button>
+          <Button look="bare" disabled={action.isPending} className={isSure ? "text-bad" : ""} onClick={() => (isSure ? action.mutate({ type: "disconnect", channel }) : setIsSure(true))}>
+            {isSure ? "Yes, disconnect" : "Disconnect"}
+          </Button>
+        </>
+      )}
+    </ChannelCard>
+  );
+}
+
+const MODEL_TEXT = {
+  own: "Your own key is in use. Anthropic bills you for each answer.",
+  shared: "Whoever runs this copy pays for the answers, up to a daily limit. With your own key there is no limit here.",
+  none: "The assistant needs a key to think with. Until then, every chat goes to your team.",
+};
+
+/** The shop's own access to Claude. */
+function Model({ model, canStore }: { model: keyof typeof MODEL_TEXT; canStore: boolean }) {
+  const action = useAction({ isShownInPlace: true });
+  const save = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    action.mutate({ type: "save_model_key", key: String(new FormData(form).get("key")) }, { onSuccess: () => form.reset() });
+  };
+  return (
+    <Panel title="Claude" text={MODEL_TEXT[model]} aside={model === "own" && <Button disabled={action.isPending} onClick={() => action.mutate({ type: "remove_model_key" })}>Remove key</Button>}>
+      {canStore && (
+        <form onSubmit={save} className="flex flex-wrap items-end gap-2">
+          <div className="min-w-52 flex-1">
+            <Secret name="key" label={model === "own" ? "New API key" : "API key"} />
           </div>
-          <div className="flex justify-between border-t border-line pt-2.5 *:flex-1 *:justify-between">
-            <Toggle
-              label="Assistant answers"
-              fullLabel={`Assistant answers on ${CHANNELS[channel].name}`}
-              isOn={isAiEnabled}
-              isDisabled={!mayChange || action.isPending}
-              onChange={(isEnabled) => action.mutate({ type: "set_ai", channel, isEnabled })}
-            />
-          </div>
-        </li>
-      ))}
-    </ul>
+          <Button type="submit" look="main" disabled={action.isPending} className="min-h-10">
+            {action.isPending ? "Checking…" : "Save key"}
+          </Button>
+          <p className="w-full text-[13px] text-muted">
+            Create one at{" "}
+            <a href="https://platform.claude.com" target="_blank" rel="noreferrer" className="underline underline-offset-2">
+              platform.claude.com
+            </a>{" "}
+            and set a monthly limit there. It is stored encrypted and never shown again.
+          </p>
+          <p role="alert" className="w-full text-bad empty:hidden">
+            {action.error?.message}
+          </p>
+        </form>
+      )}
+    </Panel>
   );
 }
 
@@ -191,15 +275,12 @@ function Team({ me, desk, hasLogins }: { me: Me; desk: DeskView; hasLogins: bool
 }
 
 function InviteLink({ name, url }: { name: string; url: string }) {
-  const [isCopied, setIsCopied] = useState(false);
   return (
     <div className="arrive mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-tide-soft px-4 py-3 text-tide-ink">
       <p className="min-w-60 flex-1">
         Send this link to {name}. It works once. <code className="mt-1 block select-all break-all text-[13px]">{url}</code>
       </p>
-      <Button onClick={() => void navigator.clipboard.writeText(url).then(() => setIsCopied(true))}>
-        {isCopied ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />} {isCopied ? "Copied" : "Copy link"}
-      </Button>
+      <CopyButton text={url} label="Copy link" />
     </div>
   );
 }

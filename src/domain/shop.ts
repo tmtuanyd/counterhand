@@ -21,6 +21,19 @@ export const shopProfileSchema = z.object({
 });
 export type ShopProfile = z.infer<typeof shopProfileSchema>;
 
+export const PRODUCT_LIMIT = 500;
+
+/** What an owner writes about one product. */
+export const productSchema = z.object({
+  name: text(80),
+  summary: z.string().trim().max(300),
+  price: z.number().positive().max(1_000_000_000).multipleOf(0.01),
+  details: z.array(z.object({ label: text(40), value: text(120) })).max(12),
+  /** Null when it never runs out. */
+  stock: z.number().int().min(0).max(1_000_000).nullable(),
+});
+export type NewProduct = z.infer<typeof productSchema>;
+
 /** For a new shop, until its owner has filled in the rest. */
 export function newShopProfile(name: string, currency: ShopProfile["currency"], timeZone: string): ShopProfile {
   return { name, about: "", currency, timeZone, deliveryFee: null, visitName: null, bookingDays: [1, 2, 3, 4, 5], bookingTimes: ["10:00", "14:00", "16:00"] };

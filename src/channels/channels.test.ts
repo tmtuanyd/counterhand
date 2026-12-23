@@ -85,9 +85,9 @@ describe("sending", () => {
     const answer = (status: number, body: unknown) => vi.fn<typeof fetch>(async () => Response.json(body, { status }));
     const text = { kind: "text", channel: "whatsapp", accountId: "pn", to: "1", text: "Hi" } as const;
     const good = answer(200, { messages: [{ id: "wamid.9" }] });
-    await expect(new GraphSender({ whatsapp: "t" }, good).send(text)).resolves.toEqual({ id: "wamid.9", recipientId: undefined });
+    await expect(new GraphSender({ token: "t" }, good).send(text)).resolves.toEqual({ id: "wamid.9", recipientId: undefined });
     expect(good.mock.calls[0]?.[0]).toBe("https://graph.facebook.com/v27.0/pn/messages");
-    await expect(new GraphSender({ whatsapp: "t" }, answer(400, { error: { message: "Re-engagement message" } })).send(text)).rejects.toThrow("Re-engagement message");
-    await expect(new GraphSender({}, good).send(text)).rejects.toThrow("No access token");
+    await expect(new GraphSender({ token: "t" }, answer(400, { error: { message: "Re-engagement message" } })).send(text)).rejects.toThrow("Re-engagement message");
+    await expect(new GraphSender({ token: "t" }, vi.fn<typeof fetch>(async () => Promise.reject(new DOMException("", "TimeoutError")))).send(text)).rejects.toThrow("may have arrived");
   });
 });

@@ -1,21 +1,16 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
-import { GraphSender, SendError, simulatedSender, type OutgoingMessage, type Sender } from "@/channels/sender";
-import { planFollowUp } from "@/domain/follow-up";
+import { GraphError } from "@/channels/graph";
+import type { OutgoingMessage } from "@/channels/sender";
+import { planFollowUp, type FollowUpPlan } from "@/domain/follow-up";
 import { nextStage } from "@/domain/lead";
 import type { Author, MessageKind } from "@/domain/types";
 import { canSend, type SendDecision } from "@/domain/window";
 import { db, type Transaction } from "./db/client";
 import { accounts, bookings, contacts, conversations, messages } from "./db/schema";
-import { env } from "./env";
+import { senderFor, SIMULATED, type Route } from "./route";
 import { log, logError } from "./log";
 import { readShop, shopNow, touch } from "./workspace";
-
-const graphSender = new GraphSender({ whatsapp: env.WHATSAPP_ACCESS_TOKEN, page: env.META_PAGE_ACCESS_TOKEN });
-
-export function senderFor(transport: "simulated" | "meta"): Sender {
-  return transport === "meta" ? graphSender : simulatedSender;
-}
 
 export type Conversation = typeof conversations.$inferSelect;
 
@@ -63,34 +58,40 @@ export async function sendMessage(draft: Draft): Promise<SendResult> {
     const decision = canSend(conversation, author === "person" ? "person" : "machine", kind, now);
     if (!decision.allowed) return decision;
 
+    const [target] = await tx
+      .select({ to: contacts.externalId, accountId: accounts.externalId, transport: accounts.transport, credentials: accounts.credentials })
+      .from(contacts)
+      .leftJoin(accounts, and(eq(accounts.workspaceId, contacts.workspaceId), eq(accounts.channel, contacts.channel)))
+      .where(eq(contacts.id, conversation.contactId));
+    if (!target) throw new Error("The conversation has no contact");
+    const { transport, credentials, accountId } = target;
+    const route: Route | null = conversation.isTest ? SIMULATED : transport && { workspaceId, transport, credentials };
+    if (!route) return { allowed: false, code: "window_closed", reason: "This channel is not connected any more." } as const;
+
     const [message] = await tx
       .insert(messages)
       .values({ workspaceId, conversationId, author, personId: draft.personId, kind, body, isFollowUp: draft.isFollowUp, status: "queued", createdAt: now })
       .returning({ id: messages.id });
     await recordOutbound(tx, { ...conversation, ...draft.also }, { body, at: now, change: draft.also });
-    const [target] = await tx
-      .select({ to: contacts.externalId, accountId: accounts.externalId, transport: accounts.transport })
-      .from(contacts)
-      .innerJoin(accounts, and(eq(accounts.workspaceId, contacts.workspaceId), eq(accounts.channel, contacts.channel)))
-      .where(eq(contacts.id, conversation.contactId));
-    if (!message || !target) throw new Error("The conversation has no contact or account");
-    return { allowed: true, messageId: message.id, channel: conversation.channel, tag: decision.tag, ...target } as const;
+    if (!message) throw new Error("The message was not stored");
+    return { allowed: true, messageId: message.id, channel: conversation.channel, tag: decision.tag, to: target.to, accountId: accountId ?? "", route } as const;
   });
   if (prepared === "stale") return { sent: false, stale: true };
   if (!prepared.allowed) return { sent: false, stale: false, decision: prepared };
 
-  const { messageId, transport, channel, accountId, to, tag } = prepared;
+  const { messageId, route, channel, accountId, to, tag } = prepared;
   const outgoing: OutgoingMessage = draft.template
     ? { kind: "template", channel, accountId, to, template: draft.template.name, parameters: draft.template.parameters }
     : { kind: "text", channel, accountId, to, text: body, tag };
-  await handOver(workspaceId, messageId, transport, outgoing);
+  await handOver(workspaceId, messageId, route, outgoing);
   return { sent: true };
 }
 
 /** Passes a stored message to Meta and writes down how that went. */
-export async function handOver(workspaceId: string, messageId: string, transport: "simulated" | "meta", outgoing: OutgoingMessage): Promise<string | undefined> {
+export async function handOver(workspaceId: string, messageId: string, route: Route, outgoing: OutgoingMessage): Promise<string | undefined> {
+  const { transport } = route;
   try {
-    const { id, recipientId } = await senderFor(transport).send(outgoing);
+    const { id, recipientId } = await senderFor(route, outgoing.channel).send(outgoing);
     // The demo's phone is on screen, so its messages count as read at once.
     await db()
       .update(messages)
@@ -99,10 +100,10 @@ export async function handOver(workspaceId: string, messageId: string, transport
     log("info", "message.sent", { workspaceId, channel: outgoing.channel, kind: outgoing.kind, transport });
     return recipientId;
   } catch (error) {
-    if (!(error instanceof SendError)) logError("message.failed", error, { workspaceId });
+    if (!(error instanceof GraphError)) logError("message.failed", error, { workspaceId });
     await db()
       .update(messages)
-      .set({ status: "failed", error: error instanceof SendError ? error.message : "Sending failed." })
+      .set({ status: "failed", error: error instanceof GraphError ? error.message : "Sending failed." })
       .where(eq(messages.id, messageId));
     return undefined;
   } finally {
@@ -129,7 +130,8 @@ async function recordOutbound(tx: Transaction, conversation: Conversation, { bod
   await touch(tx, conversation.workspaceId);
 }
 
-export async function planFor(tx: Transaction | ReturnType<typeof db>, conversation: Conversation) {
+export async function planFor(tx: Transaction | ReturnType<typeof db>, conversation: Conversation): Promise<FollowUpPlan> {
+  if (conversation.isTest) return { at: null, reason: "This is a test chat." };
   const [extra] = await tx
     .select({ optedOutAt: contacts.optedOutAt, hasBooking: sql<boolean>`exists (select from ${bookings} where ${bookings.conversationId} = ${conversation.id})` })
     .from(contacts)
