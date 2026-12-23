@@ -1,0 +1,10 @@
+.git
+.next
+.postgres
+node_modules
+.env*
+test-results
+playwright-report
+n8n
+supabase
+docs
