@@ -1,0 +1,37 @@
+{
+  "id": "counterhandDue01",
+  "name": "Counterhand: send due follow-ups",
+  "active": true,
+  "nodes": [
+    {
+      "id": "b2f0c5f2-0002-4c1e-9d0a-000000000009",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 180],
+      "parameters": {}
+    },
+    {
+      "id": "b2f0c5f2-0002-4c1e-9d0a-000000000001",
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": { "rule": { "interval": [{ "field": "minutes", "minutesInterval": 5 }] } }
+    },
+    {
+      "id": "b2f0c5f2-0002-4c1e-9d0a-000000000002",
+      "name": "Let Counterhand catch up",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0],
+      "parameters": { "method": "POST", "url": "={{ $env.COUNTERHAND_URL }}/api/automation/due", "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth", "options": { "timeout": 300000 } },
+      "credentials": { "httpHeaderAuth": { "id": "counterhandApiTk", "name": "Counterhand API token" } }
+    }
+  ],
+  "connections": {
+    "Run now": { "main": [[{ "node": "Let Counterhand catch up", "type": "main", "index": 0 }]] },
+    "Every 5 minutes": { "main": [[{ "node": "Let Counterhand catch up", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

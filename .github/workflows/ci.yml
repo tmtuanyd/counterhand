@@ -1,0 +1,95 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres: &postgres
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: counterhand
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/counterhand
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:db
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: test-results
+
+  # The workflows in a real n8n, with this script as the app and the team chat.
+  n8n:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run test:n8n
+
+  # Logins, closed tables and Realtime on a real Supabase.
+  supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:supabase
+
+  # Builds the images and starts them against an empty database, the way a deployment would.
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres: *postgres
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/counterhand
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build --target migrate -t counterhand-migrate .
+      - run: docker build -t counterhand .
+      - run: docker run --rm --network host -e DATABASE_URL counterhand-migrate
+      - name: Start the app and open a page
+        run: |
+          docker run -d --name app --network host -e DATABASE_URL counterhand
+          curl -sSf --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:4108/api/health
+          curl -sSf -o /dev/null http://127.0.0.1:4108/
+      - if: failure()
+        run: docker logs app

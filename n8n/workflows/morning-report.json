@@ -1,0 +1,62 @@
+{
+  "id": "counterhandDaily",
+  "name": "Counterhand: morning numbers",
+  "active": true,
+  "nodes": [
+    {
+      "id": "c3f0c5f2-0003-4c1e-9d0a-000000000009",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 180],
+      "parameters": {}
+    },
+    {
+      "id": "c3f0c5f2-0003-4c1e-9d0a-000000000001",
+      "name": "8:30 on shop days",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": { "rule": { "interval": [{ "field": "cronExpression", "expression": "30 8 * * 2-6" }] } }
+    },
+    {
+      "id": "c3f0c5f2-0003-4c1e-9d0a-000000000002",
+      "name": "Get the numbers",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0],
+      "parameters": { "url": "={{ $env.COUNTERHAND_URL }}/api/automation/report", "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth", "options": { "timeout": 30000 } },
+      "credentials": { "httpHeaderAuth": { "id": "counterhandApiTk", "name": "Counterhand API token" } }
+    },
+    {
+      "id": "c3f0c5f2-0003-4c1e-9d0a-000000000003",
+      "name": "One item per shop",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [480, 0],
+      "parameters": { "fieldToSplitOut": "reports", "options": {} }
+    },
+    {
+      "id": "c3f0c5f2-0003-4c1e-9d0a-000000000004",
+      "name": "Post to the team chat",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TEAM_CHAT_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: `Good morning. Last ${$json.days} days: ${$json.chats} chats, ${$json.withoutPerson} without a person, ${$json.won} sales worth A$${$json.revenue}. Open with the team: ${$json.openWithPeople}.` }) }}",
+        "options": { "timeout": 10000 }
+      }
+    }
+  ],
+  "connections": {
+    "Run now": { "main": [[{ "node": "Get the numbers", "type": "main", "index": 0 }]] },
+    "8:30 on shop days": { "main": [[{ "node": "Get the numbers", "type": "main", "index": 0 }]] },
+    "Get the numbers": { "main": [[{ "node": "One item per shop", "type": "main", "index": 0 }]] },
+    "One item per shop": { "main": [[{ "node": "Post to the team chat", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1", "timezone": "Australia/Perth" }
+}
