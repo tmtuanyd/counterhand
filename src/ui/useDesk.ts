@@ -28,11 +28,12 @@ export function useDesk(query: DeskQuery, initial: DeskView, realtime: RealtimeC
     refetchInterval: ({ state }) => (isBusy(state.data) ? 700 : isListening ? 20_000 : 2_500),
     retry: (count, failure) => count < 3 && !(failure instanceof ApiError && failure.status === 401),
   });
-  // The session is gone, for example because this demo was deleted after two days. A reload makes a new one.
+  // The session is gone. A demo, deleted after two days, gets a new shop with a reload. A team member has to sign in.
   const hasExpired = error instanceof ApiError && error.status === 401;
+  const isDemo = initial.phone !== null;
   useEffect(() => {
-    if (hasExpired) window.location.reload();
-  }, [hasExpired]);
+    if (hasExpired) window.location.assign(isDemo ? "/" : "/sign-in");
+  }, [hasExpired, isDemo]);
   return data ?? initial;
 }
 

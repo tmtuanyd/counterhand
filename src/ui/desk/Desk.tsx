@@ -1,5 +1,4 @@
 import { FastForward, LogOut } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState, type KeyboardEvent } from "react";
 import { formatShopTime } from "@/domain/time";
 import type { DeskView } from "@/server/views";
@@ -114,10 +113,12 @@ function DemoClock({ now }: { now: string }) {
 }
 
 function SignOut({ name }: { name: string }) {
-  const router = useRouter();
   const signOut = useChange(() => api.signOut());
+  // A full page load, so that nothing of this person's inbox stays in the browser's memory.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  const leave = () => window.location.assign("/sign-in");
   return (
-    <button type="button" onClick={() => signOut.mutate(undefined, { onSuccess: () => router.replace("/sign-in") })} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-paper px-3 font-medium">
+    <button type="button" onClick={() => signOut.mutate(undefined, { onSuccess: leave })} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-paper px-3 font-medium">
       <LogOut size={15} aria-hidden /> Sign out {name.split(" ")[0]}
     </button>
   );

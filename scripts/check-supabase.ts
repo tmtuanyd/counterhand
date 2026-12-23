@@ -21,7 +21,7 @@ assert(API_URL && DB_URL && PUBLISHABLE_KEY && SECRET_KEY, `Unexpected status: $
 await runMigrations(DB_URL);
 
 const env = { ...process.env, DATABASE_URL: DB_URL, SUPABASE_URL: API_URL, SUPABASE_PUBLISHABLE_KEY: PUBLISHABLE_KEY, SUPABASE_SECRET_KEY: SECRET_KEY, APP_URL };
-const app = spawn("npx", ["next", "start", "-p", "4111"], { env, stdio: "inherit" });
+const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", "4111"], { env, stdio: "inherit" });
 const browser = await chromium.launch();
 try {
   await waitFor(async () => (await fetch(`${APP_URL}/api/health`)).ok);
@@ -84,7 +84,8 @@ try {
   console.log("ok  tables cannot be followed through Realtime");
 } finally {
   await browser.close();
-  app.kill();
+  const ended = new Promise((resolve) => app.once("exit", resolve));
+  if (app.exitCode === null && app.kill()) await ended;
   if (!process.argv.includes("--keep")) await run("npx", ["supabase", "stop", "--no-backup"]);
 }
 

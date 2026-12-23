@@ -20,7 +20,7 @@ enabled = true
 [studio]
 enabled = false
 
-[inbucket]
+[local_smtp]
 enabled = false
 
 [storage]
@@ -39,5 +39,5 @@ enable_signup = false
 minimum_password_length = 10
 
 [auth.email]
-enable_signup = false
+enabled = true
 enable_confirmations = true
