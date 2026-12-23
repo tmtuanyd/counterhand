@@ -2,6 +2,8 @@
 
 One inbox for WhatsApp, Instagram and Messenger. An AI assistant answers customers from the shop's catalogue, qualifies them, books test rides and drafts orders. When a person is needed, it steps aside and the team takes over.
 
+**Live demo: <https://counterhand-desk.vercel.app>** Every visitor gets their own copy of the shop, without an account.
+
 A personal project with an invented e-bike shop and invented customers. No clients, no real data.
 
 ![The team's inbox with an open chat and the steps of the assistant, next to a customer's phone](docs/images/desk.webp)
@@ -56,7 +58,7 @@ npm run dev        # http://localhost:4108, starts its own Postgres on 54348
 - The assistant's answers in the demo are real runs of `claude-opus-5-6`, recorded through the Claude Agent SDK. The demo replays them, while the tools run again on your copy of the shop. When a price or a free time has changed, the recorded words no longer fit and the chat goes to a person instead. Free text goes to a person too, unless `ANTHROPIC_API_KEY` is set.
 - The phone in the demo builds and signs the same requests Meta sends, and they pass through the same code. **It has not yet been connected to a real Meta account.** The formats follow Meta's documentation for Graph API v27.0.
 - The direct path to the Claude API is tested with a stand-in, not yet with the real service.
-- The n8n workflows and the Supabase parts run in CI on the real software.
+- The n8n workflows and the Supabase parts run in CI on the real software. The live demo runs on hosted Supabase, without n8n: its Connections page shows the news that would be sent.
 
 ## How it works
 

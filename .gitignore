@@ -11,3 +11,4 @@ playwright-report/
 .DS_Store
 AGENTS.md
 supabase/.temp/
+.vercel/

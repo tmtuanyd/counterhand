@@ -4,9 +4,14 @@ What it takes to run Counterhand for a real shop. The formats follow Meta's docu
 
 ## 1. Supabase
 
-1. Create a project. In the authentication settings, switch off new sign-ups. People join by invitation only.
-2. Set `DATABASE_URL` to the connection string of the transaction pooler, and `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` from the API settings.
-3. `npm run db:migrate`
+1. Create a project in the region closest to the shop. [vercel.json](../vercel.json) runs the app in Singapore; set both to the same place.
+2. In the authentication settings, switch off new sign-ups but keep the email provider on. Set the minimum password length to 10 and the site URL to the app's address. People join by invitation only.
+3. In the database settings, enforce SSL and download the certificate.
+4. Set `DATABASE_URL` to the connection string of the transaction pooler and `DATABASE_CA` to the content of the certificate. Without the certificate, the app does not encrypt the connection, and a database that enforces SSL refuses it.
+5. Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` from the API settings.
+6. `npm run db:migrate`
+
+Supabase pauses projects on its free plan after about a week without use. A real shop needs a paid plan.
 
 ## 2. The app
 
