@@ -4,12 +4,12 @@ import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { MODEL } from "@/agent/driver";
 import { connectPage, connectWhatsApp, type FoundAccount } from "@/channels/connect";
-import { GraphError } from "@/channels/graph";
+import { GraphError, type MetaCredentials } from "@/channels/graph";
 import { CHANNELS } from "@/domain/types";
 import { db } from "./db/client";
 import { accounts, workspaces } from "./db/schema";
 import { AppError } from "./errors";
-import { sealCredentials, type ShopCredentials } from "./route";
+import { sealCredentials } from "./route";
 import type { Member } from "./session";
 import { canKeepSecrets, seal, unseal } from "./vault";
 import { touch } from "./workspace";
@@ -39,12 +39,12 @@ export async function changeConnection({ workspaceId, isDemo }: Member, action: 
     case "connect_whatsapp": {
       const { phoneNumberId, businessId, token, appSecret } = action;
       const credentials = { token, appSecret };
-      await save(workspaceId, credentials, [await ask(() => connectWhatsApp(credentials, { phoneNumberId, businessId }))]);
+      await saveAccounts(workspaceId, credentials, [await ask(() => connectWhatsApp(credentials, { phoneNumberId, businessId }))]);
       break;
     }
     case "connect_page": {
       const credentials = { token: action.token, appSecret: action.appSecret };
-      await save(workspaceId, credentials, await ask(() => connectPage(credentials)));
+      await saveAccounts(workspaceId, credentials, await ask(() => connectPage(credentials)));
       break;
     }
     case "disconnect":
@@ -64,20 +64,20 @@ export async function changeConnection({ workspaceId, isDemo }: Member, action: 
 }
 
 /** Meta answers in its own words, and those help more than ours: "expired on", "missing permission". */
-async function ask<Result>(call: () => Promise<Result>): Promise<Result> {
+export async function ask<Result>(call: () => Promise<Result>): Promise<Result> {
   if (!canKeepSecrets()) throw new AppError("not_found", "This copy of Counterhand cannot store keys. Whoever runs it has to set SECRETS_KEY.");
   return call().catch((error: unknown) => {
     throw error instanceof GraphError ? new AppError("invalid", `Meta did not accept this: ${error.message}`) : error;
   });
 }
 
-async function save(workspaceId: string, credentials: ShopCredentials, found: FoundAccount[]): Promise<void> {
+export async function saveAccounts(workspaceId: string, credentials: MetaCredentials, found: FoundAccount[], { isSharedApp = false } = {}): Promise<void> {
   const sealed = sealCredentials(workspaceId, credentials);
   await db().transaction(async (tx) => {
     for (const { channel, externalId, name } of found) {
       const [other] = await tx.select({ id: accounts.id }).from(accounts).where(and(eq(accounts.externalId, externalId), ne(accounts.workspaceId, workspaceId)));
       if (other) throw new AppError("conflict", `${name} is connected to another shop here. Disconnect it there first.`);
-      const account = { externalId, name, transport: "meta" as const, credentials: sealed };
+      const account = { externalId, name, transport: "meta" as const, credentials: sealed, isSharedApp };
       await tx
         .insert(accounts)
         .values({ workspaceId, channel, ...account })

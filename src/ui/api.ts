@@ -44,5 +44,6 @@ export const api = {
   signIn: (email: string, password: string) => request<null>("/api/sign-in", { body: { email, password } }),
   signOut: () => request<null>("/api/sign-out", { body: {} }),
   open: (body: { code: string; shop: string; name: string; email: string; currency: string; timeZone: string }) => request<{ path: string }>("/api/open", { body }),
+  chooseAccount: (id: string) => request<null>("/api/connect", { body: { id } }),
   welcome: (body: { type: string; token: string; password: string }) => request<null>("/api/welcome", { body }),
 };

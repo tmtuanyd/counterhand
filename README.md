@@ -57,7 +57,7 @@ npm run dev        # http://localhost:4108, starts its own Postgres on 54348
 ### What has been tested, and what has not
 
 - The assistant's answers in the demo are real runs of `claude-opus-5-6`, recorded through the Claude Agent SDK. The demo replays them, while the tools run again on your copy of the shop. When you have changed a price or a free time is gone, the recorded words no longer fit and the chat goes to a person instead. Free text goes to a person too, unless `ANTHROPIC_API_KEY` is set.
-- The phone in the demo builds and signs the same requests Meta sends, and they pass through the same code. **It has not yet been connected to a real Meta account.** The formats follow Meta's documentation for Graph API v27.0, and connecting an account is tested against a stand-in.
+- The phone in the demo builds and signs the same requests Meta sends, and they pass through the same code. **It has not yet been connected to a real Meta account.** The formats follow Meta's documentation for Graph API v27.0, and connecting an account, with tokens or by signing in with Facebook, is tested against a stand-in.
 - The direct path to the Claude API is tested with a stand-in, not yet with the real service.
 - The n8n workflows and the Supabase parts run in CI on the real software. The live demo runs on hosted Supabase, without n8n: its Connections page shows the news that would be sent.
 
@@ -89,7 +89,7 @@ npm run dev        # http://localhost:4108, starts its own Postgres on 54348
 - Up to 500 products per shop, typed in or imported from CSV, without photos. Which post shows which product is set in the database.
 - Eight currencies. The check of prices in replies knows how these are written in English, in Vietnamese and in most of Europe.
 - Instagram and Messenger send no name with a message, so new customers there are listed as "Unknown" until they comment. Asking Meta for the profile is not built.
-- One WhatsApp number, one Instagram account and one page per shop.
+- One WhatsApp number, one Instagram account and one page per shop. A number that is used in the WhatsApp Business app on a phone cannot be connected by signing in.
 - The last two weeks of history in the demo are invented, and so are the numbers built on them.
 
 [MIT](LICENSE). Fonts and icons: [CREDITS.md](CREDITS.md).

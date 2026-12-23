@@ -6,10 +6,12 @@ import type { ShopProfile } from "@/domain/shop";
 import { formatShopTime } from "@/domain/time";
 import type { Author, Channel, DeliveryStatus, Handler, LeadFacts, MessageKind, Role, Stage } from "@/domain/types";
 import { canChangeSettings } from "@/domain/permissions";
+import type { LoginKind } from "@/channels/login";
 import { canSend, windowClosesAt } from "@/domain/window";
 import { db } from "./db/client";
 import { accounts, activity, automationEvents, bookings, commentRules, comments, contacts, conversations, faqs, messages, orders, people, posts, products, runs, webhookEvents, workspaces } from "./db/schema";
 import { env } from "./env";
+import { hasLogin } from "./login";
 import type { Member } from "./session";
 import { canKeepSecrets, verifyTokenFor } from "./vault";
 
@@ -254,7 +256,7 @@ export interface ShopView {
   products: Pick<typeof products.$inferSelect, "sku" | "name" | "summary" | "price" | "details" | "stock">[];
   faqs: { topic: string; question: string; answer: string }[];
   rule: { keywords: string[]; isEnabled: boolean };
-  accounts: { channel: Channel; name: string; transport: "simulated" | "meta"; isAiEnabled: boolean }[];
+  accounts: { channel: Channel; name: string; transport: "simulated" | "meta"; isAiEnabled: boolean; isSharedApp: boolean }[];
   comments: { id: string; channel: Channel; author: string; body: string; publicReply: string | null; conversationId: string | null; createdAt: string }[];
   webhooks: { id: string; channel: Channel; summary: string; receivedAt: string; error: string | null }[];
   news: { id: string; type: (typeof automationEvents.$inferSelect)["type"]; customer: string; createdAt: string; deliveredAt: string | null; error: string | null }[];
@@ -265,6 +267,8 @@ export interface ShopView {
     supabase: boolean;
     /** What an admin enters in the shop's own Meta app. Null in the demo, for agents, and where no keys can be stored. */
     webhook: { path: string; verifyToken: string } | null;
+    /** What can be connected by signing in to Facebook. */
+    login: Record<LoginKind, boolean>;
   };
 }
 
@@ -286,7 +290,7 @@ export async function loadShop(member: Member): Promise<ShopView> {
     products: catalogue.map(({ sku, name, summary, price, details, stock }) => ({ sku, name, summary, price, details, stock })),
     faqs: answers,
     rule: { keywords: rule?.keywords ?? [], isEnabled: rule?.isEnabled ?? false },
-    accounts: channels.map(({ channel, name, transport, isAiEnabled }) => ({ channel, name, transport, isAiEnabled })).sort((a, b) => order.indexOf(a.channel) - order.indexOf(b.channel)),
+    accounts: channels.map(({ channel, name, transport, isAiEnabled, isSharedApp }) => ({ channel, name, transport, isAiEnabled, isSharedApp })).sort((a, b) => order.indexOf(a.channel) - order.indexOf(b.channel)),
     comments: recentComments.map(({ id, channel, authorName, body, publicReply, conversationId, createdAt }) => ({ id, channel, author: authorName, body, publicReply, conversationId, createdAt: createdAt.toISOString() })),
     webhooks: webhooks.map(({ id, channel, summary, receivedAt, error }) => ({ id, channel, summary, receivedAt: receivedAt.toISOString(), error })),
     news: news.map(({ id, type, data, createdAt, deliveredAt, error }) => ({ id, type, customer: String(data.customer ?? ""), createdAt: createdAt.toISOString(), deliveredAt: deliveredAt?.toISOString() ?? null, error })),
@@ -295,6 +299,7 @@ export async function loadShop(member: Member): Promise<ShopView> {
       n8n: Boolean(env.N8N_WEBHOOK_URL),
       supabase: Boolean(env.SUPABASE_URL),
       webhook: !isDemo && canChangeSettings(member) && canKeepSecrets() ? { path: `/api/webhooks/meta/${workspaceId}`, verifyToken: verifyTokenFor(workspaceId) } : null,
+      login: { whatsapp: !isDemo && hasLogin("whatsapp"), page: !isDemo && hasLogin("page") },
     },
   };
 }

@@ -37,7 +37,10 @@ export function unseal(sealed: string, owner: string): string {
   return decipher.update(bytes.subarray(IV_BYTES + TAG_BYTES), undefined, "utf8") + decipher.final("utf8");
 }
 
+const derive = (purpose: string) => createHmac("sha256", key()).update(purpose).digest();
+
 /** The token a shop types into its Meta app. Derived, so there is nothing to store and nothing to lose. */
-export function verifyTokenFor(workspaceId: string): string {
-  return createHmac("sha256", key()).update(`verify:${workspaceId}`).digest("hex").slice(0, 32);
-}
+export const verifyTokenFor = (workspaceId: string) => derive(`verify:${workspaceId}`).toString("hex").slice(0, 32);
+
+/** WhatsApp wants six digits when a number is registered, and the same ones every time after that. */
+export const pinFor = (phoneNumberId: string) => String(derive(`pin:${phoneNumberId}`).readUInt32BE() % 1_000_000).padStart(6, "0");

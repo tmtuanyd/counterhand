@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, isNotNull, isNull, lt, notExists, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lt, notExists, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { summarise, type ChannelEvent } from "@/channels/events";
 import { parseWebhook } from "@/channels/meta-parse";
@@ -43,7 +43,7 @@ export async function acceptWebhook(rawBody: string, signature: string | null): 
     .select()
     .from(accounts)
     // A shop with its own Meta app has its own address, and only its own secret counts there.
-    .where(and(inArray(accounts.externalId, ids), eq(accounts.transport, isFromMeta ? "meta" : "simulated"), isNull(accounts.credentials)));
+    .where(and(inArray(accounts.externalId, ids), eq(accounts.transport, isFromMeta ? "meta" : "simulated"), or(isNull(accounts.credentials), eq(accounts.isSharedApp, true))));
   return store(events, known);
 }
 
@@ -52,8 +52,11 @@ export async function acceptShopWebhook(workspaceId: string, rawBody: string, si
   const connected = await db()
     .select()
     .from(accounts)
-    .where(and(eq(accounts.workspaceId, workspaceId), isNotNull(accounts.credentials)));
-  const signed = connected.filter(({ credentials }) => credentials && isSignedByMeta(rawBody, signature, openCredentials(workspaceId, credentials).appSecret));
+    .where(and(eq(accounts.workspaceId, workspaceId), isNotNull(accounts.credentials), eq(accounts.isSharedApp, false)));
+  const signed = connected.filter(({ credentials }) => {
+    const secret = credentials && openCredentials(workspaceId, credentials).appSecret;
+    return secret && isSignedByMeta(rawBody, signature, secret);
+  });
   return signed.length > 0 ? store(parseWebhook(JSON.parse(rawBody)), signed) : REFUSED;
 }
 

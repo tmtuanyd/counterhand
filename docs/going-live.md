@@ -50,6 +50,23 @@ The shop's own app at [developers.facebook.com](https://developers.facebook.com)
 4. For follow-ups after 24 hours, submit a message template named `quiet_lead_followup` in English, with two variables. Its text must match `followUp` in [src/domain/follow-up.ts](../src/domain/follow-up.ts).
 5. Ask for advanced access to the messaging and comment permissions. Until Meta has reviewed the app, only people with a role in it can be answered. WhatsApp's test number writes to up to five numbers you confirm.
 
+### Let shops sign in with Facebook
+
+With a Meta app of your own, owners press "Continue with Facebook" instead of copying tokens. They sign in to their own account and share their own number or page. Until this is set up, the button is not shown.
+
+1. Create a business app with WhatsApp, Messenger, Instagram and Facebook Login for Business.
+2. In the settings of Facebook Login for Business, switch on the OAuth logins for web and enter `https://<your address>/api/connect/done` as a valid redirect address.
+3. Create two configurations there. One of the kind "WhatsApp Embedded Signup", with WhatsApp Cloud API as its only product and a token that never expires. One for pages, with the permissions to list and manage pages, to read and send messages on Messenger and Instagram, and to answer comments.
+4. Set `META_APP_ID`, `META_APP_SECRET`, `META_WHATSAPP_CONFIG_ID`, `META_PAGE_CONFIG_ID` and a random `META_VERIFY_TOKEN` in the app.
+5. Enter `https://<your address>/api/webhooks/meta` as the webhook, with that token and the fields from above. All shops that signed in share it.
+
+Know before you start:
+
+- Until Meta has approved the app for advanced access, only people with a role in it can sign in. The review needs a verified business.
+- Meta allows 10 new WhatsApp accounts a week, and 200 after verification and review.
+- To test, sign in for a business that does not own the app. Others report that Meta does not offer the app's own business in this window.
+- A number that is used in the WhatsApp Business app on a phone cannot be connected this way yet.
+
 ### One Meta app for a single shop
 
 Whoever runs Counterhand for one shop only can keep everything in the environment instead: `ANTHROPIC_API_KEY`, `META_APP_SECRET`, `META_VERIFY_TOKEN`, `WHATSAPP_ACCESS_TOKEN` and `META_PAGE_ACCESS_TOKEN`, with `https://<your address>/api/webhooks/meta` as the webhook. This opens the shop and prints a link where the first admin chooses a password:

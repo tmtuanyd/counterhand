@@ -76,6 +76,8 @@ So an admin enters the shop's own tokens. Before anything is saved, the app read
 
 Tokens and keys are encrypted with AES-256-GCM before they reach the database. The key is an environment variable, and each value is bound to its shop, so a copied database or a value moved to another row opens nothing. The browser never gets them back.
 
-*Instead of:* Meta's embedded sign-up. It is two clicks for the owner, and the right step once a review is worth it.
+Whoever runs Counterhand can also set up one Meta app for all shops. Then an owner signs in with Facebook and shares a number or a page. This is easier for the owner, but works for strangers only after Meta's review, so entering tokens stays as the way that always works. The sign-in is a plain redirect, not Facebook's script: that keeps other people's code out of the page. What happens after it follows [Meta's sample app](https://github.com/fbsamples/business-messaging-sample-tech-provider-app) and the open code of [Botpress](https://github.com/botpress/botpress) and [Chatwoot](https://github.com/chatwoot/chatwoot).
 
-*Cost:* an owner has to create a Meta app and an Anthropic account. If `SECRETS_KEY` is lost, every shop has to enter its tokens again.
+*Instead of:* only the sign-in. No shop could start before the review.
+
+*Cost:* two ways to connect. Without the sign-in, an owner has to create a Meta app, and everyone needs an Anthropic account. If `SECRETS_KEY` is lost, every shop has to enter its tokens again.

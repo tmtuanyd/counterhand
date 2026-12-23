@@ -8,7 +8,7 @@ import type { DeskView, ShopView } from "@/server/views";
 import { api } from "../api";
 import type { Me } from "../App";
 import { Avatar } from "../kit/Avatar";
-import { Button } from "../kit/Button";
+import { Button, ButtonLink } from "../kit/Button";
 import { ChannelGlyph, CHANNELS } from "../kit/Channel";
 import { Choice } from "../kit/Choice";
 import { CopyButton } from "../kit/Copy";
@@ -70,20 +70,33 @@ function Content({ me, desk, shop }: { me: Me; desk: DeskView; shop: ShopView })
 
 function Channels({ shop, isDemo, mayChange }: { shop: ShopView; isDemo: boolean; mayChange: boolean }) {
   const [form, setForm] = useState<"whatsapp" | "page" | null>(null);
-  const { webhook } = shop.connections;
+  const { webhook, login } = shop.connections;
   const missing = isDemo ? [] : CHANNEL_IDS.filter((channel) => !shop.accounts.some((account) => account.channel === channel));
-  const connect = (channel: Channel) => setForm(channel === "whatsapp" ? "whatsapp" : "page");
+  const kindOf = (channel: Channel) => (channel === "whatsapp" ? "whatsapp" : "page");
+  const connect = (channel: Channel) => setForm(kindOf(channel));
+  const loginHref = (channel: Channel) => `/api/connect/start?kind=${kindOf(channel)}`;
   return (
     <>
       <ul aria-label="Channels" className="grid gap-4 @2xl:grid-cols-3">
         {shop.accounts.map((account) => (
-          <Connected key={account.channel} account={account} mayChange={mayChange} onReplace={webhook ? () => connect(account.channel) : null} />
+          <Connected key={account.channel} account={account} mayChange={mayChange} loginHref={account.isSharedApp ? loginHref(account.channel) : null} onReplace={webhook ? () => connect(account.channel) : null} />
         ))}
         {missing.map((channel) => (
           <ChannelCard key={channel} channel={channel} text="Not connected">
-            <Button disabled={!webhook} onClick={() => connect(channel)} className="flex-1" aria-label={`Connect ${CHANNELS[channel].name}`}>
-              Connect
-            </Button>
+            {webhook && login[kindOf(channel)] ? (
+              <>
+                <ButtonLink look="main" href={loginHref(channel)} className="w-full" aria-label={`Continue with Facebook to connect ${CHANNELS[channel].name}`}>
+                  Continue with Facebook
+                </ButtonLink>
+                <Button look="bare" onClick={() => connect(channel)} className="w-full" aria-label={`Use your own Meta app for ${CHANNELS[channel].name}`}>
+                  Use your own Meta app
+                </Button>
+              </>
+            ) : (
+              <Button disabled={!webhook} onClick={() => connect(channel)} className="flex-1" aria-label={`Connect ${CHANNELS[channel].name}`}>
+                Connect
+              </Button>
+            )}
           </ChannelCard>
         ))}
       </ul>
@@ -112,7 +125,15 @@ function ChannelCard({ channel, text, status, children }: { channel: Channel; te
   );
 }
 
-function Connected({ account, mayChange, onReplace }: { account: ShopView["accounts"][number]; mayChange: boolean; onReplace: (() => void) | null }) {
+interface ConnectedProps {
+  account: ShopView["accounts"][number];
+  mayChange: boolean;
+  /** Where to sign in to Facebook again, if that is how it was connected. */
+  loginHref: string | null;
+  onReplace: (() => void) | null;
+}
+
+function Connected({ account, mayChange, loginHref, onReplace }: ConnectedProps) {
   const { channel, name, transport, isAiEnabled } = account;
   const action = useAction();
   const [isSure, setIsSure] = useState(false);
@@ -129,9 +150,15 @@ function Connected({ account, mayChange, onReplace }: { account: ShopView["accou
       </div>
       {onReplace && (
         <>
-          <Button look="bare" onClick={onReplace} className="-ml-3">
-            New token
-          </Button>
+          {loginHref ? (
+            <ButtonLink look="bare" href={loginHref} className="-ml-3">
+              Sign in again
+            </ButtonLink>
+          ) : (
+            <Button look="bare" onClick={onReplace} className="-ml-3">
+              New token
+            </Button>
+          )}
           <Button look="bare" disabled={action.isPending} className={isSure ? "text-bad" : ""} onClick={() => (isSure ? action.mutate({ type: "disconnect", channel }) : setIsSure(true))}>
             {isSure ? "Yes, disconnect" : "Disconnect"}
           </Button>

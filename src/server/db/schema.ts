@@ -68,8 +68,10 @@ export const accounts = pgTable(
     externalId: text("external_id").notNull().unique(),
     name: text("name").notNull(),
     transport: text("transport").$type<"simulated" | "meta">().notNull().default("simulated"),
-    /** The shop's own Meta token and app secret, sealed by vault.ts. Empty when the tokens come from the environment. */
+    /** The shop's Meta token, sealed by vault.ts, and the app secret if the Meta app is its own. Empty when the tokens come from the environment. */
     credentials: text("credentials"),
+    /** Connected by signing in to Facebook, through the Meta app from the environment. */
+    isSharedApp: boolean("is_shared_app").notNull().default(false),
     isAiEnabled: boolean("is_ai_enabled").notNull().default(true),
   },
   (table) => [uniqueIndex("accounts_workspace_channel").on(table.workspaceId, table.channel)],

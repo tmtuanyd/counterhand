@@ -102,7 +102,8 @@ The app is the only client of the database. On Supabase, row level security with
 
 ## Security
 
-- Webhooks: HMAC over the raw body, compared in constant time. A shop with its own Meta app has its own address and secret.
+- Webhooks: HMAC over the raw body, compared in constant time. A shop with its own Meta app has its own address and secret. Shops that signed in with Facebook share the common one.
+- Signing in with Facebook: the answer counts only with the random value this person's browser was given, for the same shop, within 15 minutes, and only for a token made for this app.
 - Tokens and keys of shops: encrypted before they are stored, bound to their shop, and never sent to a browser.
 - Trying the assistant: a test chat runs the same code, but nothing leaves the app, no order can be confirmed, and no number counts it.
 - The key of the demo's phone is in this repository, so it only counts for simulated accounts.

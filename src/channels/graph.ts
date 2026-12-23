@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 
-const API = "https://graph.facebook.com/v27.0";
+export const VERSION = "v27.0";
+const API = `https://graph.facebook.com/${VERSION}`;
 const TIMEOUT_MS = 10_000;
 
 export interface MetaCredentials {
@@ -20,12 +21,12 @@ export class GraphError extends Error {
 }
 
 /** One call to Meta's Graph API. Never repeated here: after a timeout nobody knows whether Meta acted on it. */
-export async function callGraph(path: string, { token, appSecret }: MetaCredentials, body?: unknown, request: typeof fetch = fetch): Promise<unknown> {
+export async function callGraph(path: string, credentials: MetaCredentials | null, body?: unknown, request: typeof fetch = fetch): Promise<unknown> {
   const url = new URL(`${API}/${path}`);
-  if (appSecret) url.searchParams.set("appsecret_proof", createHmac("sha256", appSecret).update(token).digest("hex"));
+  if (credentials?.appSecret) url.searchParams.set("appsecret_proof", createHmac("sha256", credentials.appSecret).update(credentials.token).digest("hex"));
   const response = await request(url.href, {
     method: body === undefined ? "GET" : "POST",
-    headers: { authorization: `Bearer ${token}`, ...(body !== undefined && { "content-type": "application/json" }) },
+    headers: { ...(credentials && { authorization: `Bearer ${credentials.token}` }), ...(body !== undefined && { "content-type": "application/json" }) },
     ...(body !== undefined && { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   }).catch((error: unknown) => {

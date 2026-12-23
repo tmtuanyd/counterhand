@@ -6,6 +6,7 @@ import { sign } from "@/channels/signature";
 import { newShopProfile } from "@/domain/shop";
 import { respond } from "./assistant";
 import { changeConnection } from "./connections";
+import { chooseAccount, finishLogin, readTicket, startLogin } from "./login";
 import { closeDatabase, db } from "./db/client";
 import { accounts, automationEvents, bookings, conversations, messages, people, workspaces } from "./db/schema";
 import { createDemo, insertShop } from "./demo";
@@ -134,6 +135,88 @@ describe("a shop's own Meta app", () => {
     expect(verifyTokenFor(owner.workspaceId)).not.toBe(verifyTokenFor(crypto.randomUUID()));
     await expect(act({ ...owner, role: "agent" }, WHATSAPP)).rejects.toMatchObject({ code: "not_allowed" });
     await expect(changeConnection({ ...owner, isDemo: true }, WHATSAPP)).rejects.toMatchObject({ code: "not_allowed" });
+  });
+});
+
+describe("signing in with Facebook", () => {
+  const ORIGIN = "https://desk.example.com";
+  const debug = (scope: string, ids: string[], more = {}) => ({ body: { data: { app_id: "9001", is_valid: true, expires_at: 0, granular_scopes: [{ scope, target_ids: ids }], ...more } } });
+  const LOGIN = {
+    ...META,
+    "/oauth/access_token": { body: { access_token: "token-of-the-shop" } },
+    "/debug_token": debug("whatsapp_business_management", ["555000222"]),
+    "/555000222/phone_numbers": { body: { data: [{ id: "555000111", display_phone_number: "+84 90 000 0000", verified_name: "Nhà Gốm" }] } },
+  };
+  const signIn = async (kind: "whatsapp" | "page", member = owner) => {
+    const { url, ticket } = startLogin(member, kind, ORIGIN);
+    return finishLogin(member, ticket, { code: "the-code", state: new URL(url).searchParams.get("state") }, ORIGIN);
+  };
+
+  it("asks for what Meta's own example asks for", () => {
+    const query = new URL(startLogin(owner, "whatsapp", ORIGIN).url).searchParams;
+    expect(Object.fromEntries(query)).toMatchObject({ client_id: "9001", config_id: "9002", redirect_uri: `${ORIGIN}/api/connect/done`, response_type: "code", override_default_response_type: "true" });
+    expect(new URL(startLogin(owner, "page", ORIGIN).url).searchParams.get("config_id")).toBe("9003");
+  });
+
+  it("connects the one number that was shared, and switches a new one on", async () => {
+    answerWith(LOGIN);
+    expect(await signIn("whatsapp")).toBeNull();
+    expect((await loadShop(owner)).accounts).toMatchObject([{ channel: "whatsapp", name: "Nhà Gốm, +84 90 000 0000", isSharedApp: true }]);
+    expect(calls.find(({ url }) => url.pathname.endsWith("/555000111/register"))?.body).toEqual({ messaging_product: "whatsapp", pin: expect.stringMatching(/^\d{6}$/) });
+    expect(calls.some(({ url }) => url.pathname.endsWith("/555000222/subscribed_apps"))).toBe(true);
+  });
+
+  it("does not register a number that works already", async () => {
+    answerWith({ ...LOGIN, "/555000111": { body: { id: "555000111", display_phone_number: "+84 90 000 0000", status: "CONNECTED" } } });
+    await signIn("whatsapp");
+    expect(calls.some(({ url }) => url.pathname.endsWith("/register"))).toBe(false);
+  });
+
+  it("takes its messages at the common address only, and answers with the shop's token", async () => {
+    answerWith(LOGIN);
+    await signIn("whatsapp");
+    await db().update(accounts).set({ isAiEnabled: false });
+    const body = bodyOf("Xin chào");
+    expect((await acceptShopWebhook(owner.workspaceId, body, sign(body, "our-app-secret"))).accepted).toBe(false);
+    expect((await acceptWebhook(body, sign(body, "our-app-secret"))).workspaceIds).toEqual([owner.workspaceId]);
+    await handleWebhooks(owner.workspaceId);
+    const [chat] = await db().select().from(conversations);
+    calls = [];
+    await act(owner, { type: "reply", conversationId: chat?.id ?? "", text: "Chào bạn" });
+    expect(calls).toMatchObject([{ token: "Bearer token-of-the-shop", body: { text: { body: "Chào bạn" } } }]);
+    expect(calls[0]?.url.searchParams.get("appsecret_proof")).toHaveLength(64);
+  });
+
+  it("lets the owner choose between pages, and only among those shared", async () => {
+    answerWith({ ...LOGIN, "/debug_token": debug("pages_messaging", ["700", "701"], { expires_at: 1 }), "/700": { body: { id: "700", name: "Nhà Gốm", access_token: "page-token" } }, "/701": { body: { id: "701", name: "Other", access_token: "x" } } });
+    const ticket = await signIn("page");
+    expect(calls.some(({ url }) => url.searchParams.get("grant_type") === "fb_exchange_token")).toBe(true);
+    expect(readTicket(owner, ticket ?? "")).toMatchObject({ type: "choosing", kind: "page" });
+    expect(await db().select().from(accounts)).toEqual([]);
+    await expect(chooseAccount(owner, ticket ?? "", "702")).rejects.toMatchObject({ code: "not_found" });
+    await chooseAccount(owner, ticket ?? "", "700");
+    expect((await loadShop(owner)).accounts.map(({ channel, name }) => `${channel} ${name}`)).toEqual(["instagram @nhagom", "messenger Nhà Gốm"]);
+  });
+
+  it("refuses a sign-in that this person did not start", async () => {
+    answerWith(LOGIN);
+    const { url, ticket } = startLogin(owner, "whatsapp", ORIGIN);
+    const state = new URL(url).searchParams.get("state");
+    const reasonOf = async (member: Member, code: string | null, given: string | null) => readTicket(member, (await finishLogin(member, ticket, { code, state: given }, ORIGIN)) ?? "");
+    expect(await reasonOf(owner, "the-code", "another-state")).toMatchObject({ type: "failed", reason: expect.stringContaining("does not belong") });
+    expect(await reasonOf(owner, null, state)).toMatchObject({ type: "failed", reason: expect.stringContaining("closed") });
+    expect(await reasonOf(await openRealShop(), "the-code", state)).toMatchObject({ type: "failed" });
+    expect(calls).toEqual([]);
+    expect(() => startLogin({ ...owner, role: "agent" }, "whatsapp", ORIGIN)).toThrow("Only an admin");
+    expect(() => startLogin({ ...owner, isDemo: true }, "whatsapp", ORIGIN)).toThrow("Only an admin");
+  });
+
+  it("refuses a token made for another app, and says when nothing was shared", async () => {
+    answerWith({ ...LOGIN, "/debug_token": debug("whatsapp_business_management", ["555000222"], { app_id: "1" }) });
+    expect(readTicket(owner, (await signIn("whatsapp")) ?? "")).toMatchObject({ type: "failed", reason: expect.stringContaining("another app") });
+    answerWith({ ...LOGIN, "/debug_token": debug("whatsapp_business_management", []) });
+    expect(readTicket(owner, (await signIn("whatsapp")) ?? "")).toMatchObject({ type: "failed", reason: expect.stringContaining("No WhatsApp number") });
+    expect(await db().select().from(accounts)).toEqual([]);
   });
 });
 

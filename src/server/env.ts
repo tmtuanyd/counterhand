@@ -10,6 +10,10 @@ const optional = z
 const schema = z.object({
   META_APP_SECRET: optional,
   META_VERIFY_TOKEN: optional,
+  /** With these, shops connect by signing in to Facebook. The two ids are configurations of Facebook Login for Business. */
+  META_APP_ID: optional,
+  META_WHATSAPP_CONFIG_ID: optional,
+  META_PAGE_CONFIG_ID: optional,
   WHATSAPP_ACCESS_TOKEN: optional,
   META_PAGE_ACCESS_TOKEN: optional,
   ANTHROPIC_API_KEY: optional,
@@ -28,6 +32,8 @@ const schema = z.object({
   N8N_WEBHOOK_TOKEN: optional,
   /** What n8n sends when it calls us. */
   AUTOMATION_TOKEN: optional,
+  /** The public address of this app. */
+  APP_URL: optional,
   SUPABASE_URL: optional,
   /** Meant for browsers. It opens nothing here, because no table is readable with it. */
   SUPABASE_PUBLISHABLE_KEY: optional,

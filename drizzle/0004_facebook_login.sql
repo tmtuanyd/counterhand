@@ -1,0 +1,1 @@
+ALTER TABLE "accounts" ADD COLUMN "is_shared_app" boolean DEFAULT false NOT NULL;
