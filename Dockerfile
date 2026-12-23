@@ -10,6 +10,7 @@ FROM deps AS migrate
 RUN npm rebuild esbuild
 COPY drizzle ./drizzle
 COPY scripts/migrate.ts ./scripts/
+COPY src/server/db/connection.ts ./src/server/db/
 CMD ["npx", "tsx", "scripts/migrate.ts"]
 
 FROM deps AS build
