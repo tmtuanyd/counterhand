@@ -1,80 +1,111 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { formatMoney } from "@/domain/money";
 import { formatDay, formatDuration } from "@/domain/time";
 import { STAGES, type Channel } from "@/domain/types";
 import type { StatsView } from "@/server/stats";
 import { api } from "../api";
-import { CHANNELS } from "../parts";
-import { STAGE_NAMES } from "./stages";
+import { AssistantAvatar, Avatar } from "../kit/Avatar";
+import { ChannelGlyph, CHANNELS } from "../kit/Channel";
+import { Page, Panel } from "../kit/Page";
+import { Skeleton } from "../kit/Status";
+import { STAGE_NAMES } from "../names";
+import { StageDot } from "./StageDot";
 
 const CHANNEL_IDS = Object.keys(CHANNELS) as Channel[];
-const percent = (part: number, whole: number) => (whole === 0 ? "none yet" : `${Math.round((part / whole) * 100)}%`);
+const percent = (part: number, whole: number) => (whole === 0 ? "None yet" : `${Math.round((part / whole) * 100)}%`);
 
 export function Stats({ revision }: { revision: number }) {
   const { data, error } = useQuery({ queryKey: ["stats", revision], queryFn: api.stats, placeholderData: keepPreviousData });
-  if (error) return <p className="p-6 text-muted">{error.message}</p>;
-  if (!data) return <p className="p-6 text-muted">Counting</p>;
+  return (
+    <Page title="Numbers" text="The last 14 days. The history before today is made up, today is yours.">
+      {error ? <p role="alert">{error.message}</p> : data ? <Content data={data} /> : <Skeleton label="Counting…" />}
+    </Page>
+  );
+}
+
+function Content({ data }: { data: StatsView }) {
   const closed = data.won + data.lost;
   return (
-    <div tabIndex={0} role="region" aria-label="Numbers" className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto px-4 py-5 lg:px-6">
-      <div>
-        <h2 className="max-w-[24ch] text-3xl">
-          {percent(data.withoutPerson, data.chats)} of {data.chats} chats needed nobody from the team
-        </h2>
-        <p className="mt-1.5 text-muted">Last 14 days. The history before today is made up, today is yours.</p>
+    <>
+      <div className="grid gap-4 @3xl:grid-cols-[1.35fr_1fr]">
+        <Alone chats={data.chats} alone={data.withoutPerson} />
+        <dl className="grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-raised *:border-line *:p-4 *:even:border-l *:nth-[n+3]:border-t @2xl:*:p-5">
+          <Figure name="Assistant answers in" value={data.assistantAnswer === null ? "None yet" : formatDuration(data.assistantAnswer)} note="median" />
+          <Figure name="People answer in" value={data.personAnswer === null ? "None yet" : formatDuration(data.personAnswer)} note="median" />
+          <Figure name="Won" value={percent(data.won, closed)} note={`${data.won} of ${closed} closed leads`} />
+          <Figure name="Sold" value={formatMoney(data.revenue)} note="value of the won leads" />
+        </dl>
       </div>
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-5 md:grid-cols-4">
-        <Figure name="Assistant answers in" value={data.assistantAnswer === null ? "none yet" : formatDuration(data.assistantAnswer)} note="median" />
-        <Figure name="People answer in" value={data.personAnswer === null ? "none yet" : formatDuration(data.personAnswer)} note="median" />
-        <Figure name="Won" value={percent(data.won, closed)} note={`${data.won} of ${closed} closed leads`} />
-        <Figure name="Sold" value={formatMoney(data.revenue)} note="value of the won leads" />
-      </dl>
       <ChatsPerDay days={data.days} />
-      <div className="grid gap-8 md:grid-cols-2">
+      <div className="grid gap-4 @3xl:grid-cols-2">
         <Stages stages={data.stages} followUps={data.followUps} />
         <Channels channels={data.channels} />
       </div>
       <Team team={data.team} />
-    </div>
+    </>
+  );
+}
+
+/** The one number the shop pays for: chats that needed nobody. */
+function Alone({ chats, alone }: { chats: number; alone: number }) {
+  const share = chats === 0 ? 0 : (alone / chats) * 100;
+  return (
+    <section className="flex flex-col justify-between gap-6 rounded-2xl bg-tide-soft p-5 text-tide-ink @2xl:p-6">
+      <h2 className="max-w-[22ch] text-[28px] leading-[1.15] @2xl:text-[32px]">
+        {percent(alone, chats)} of {chats} chats needed nobody from the team
+      </h2>
+      <div>
+        <div aria-hidden className="flex h-3 gap-0.5 overflow-hidden rounded-full">
+          <span className="bg-tide" style={{ width: `${share}%` }} />
+          <span className="flex-1 bg-ink" />
+        </div>
+        <p className="mt-2.5 flex flex-wrap justify-between gap-x-6 gap-y-1">
+          <span className="inline-flex items-center gap-2">
+            <span aria-hidden className="size-2.5 rounded-full bg-tide" /> {alone} by the assistant alone
+          </span>
+          <span className="inline-flex items-center gap-2">
+            <span aria-hidden className="size-2.5 rounded-full bg-ink" /> {chats - alone} with a person
+          </span>
+        </p>
+      </div>
+    </section>
   );
 }
 
 function Figure({ name, value, note }: { name: string; value: string; note: string }) {
   return (
     <div>
-      <dt className="text-sm text-muted">{name}</dt>
+      <dt className="text-muted">{name}</dt>
       <dd>
-        <span className="block font-display text-2xl font-semibold">{value}</span>
-        <span className="text-sm text-muted">{note}</span>
+        <span className="mt-1 block text-2xl font-semibold tracking-tight">{value}</span>
+        <span className="text-[13px] text-muted">{note}</span>
       </dd>
     </div>
   );
 }
 
+const PLOT = 168;
+
 function ChatsPerDay({ days }: { days: StatsView["days"] }) {
   const [shown, setShown] = useState<string | null>(null);
   const totals = days.map((day) => day.whatsapp + day.instagram + day.messenger);
   const top = Math.max(4, ...totals);
-  const picked = days.find(({ day }) => day === shown);
+  const legend = (
+    <p className="flex flex-wrap gap-x-4 text-[13px] text-muted">
+      {CHANNEL_IDS.map((channel) => (
+        <span key={channel} className="inline-flex items-center gap-1.5">
+          <span aria-hidden className="size-2.5 rounded-[3px]" style={{ background: CHANNELS[channel].color }} />
+          {CHANNELS[channel].name}
+        </span>
+      ))}
+    </p>
+  );
   return (
-    <figure>
-      <figcaption className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <h3 className="text-lg">New chats per day</h3>
-        <p className="flex gap-4 text-sm text-muted">
-          {CHANNEL_IDS.map((channel) => (
-            <span key={channel} className="inline-flex items-center gap-1.5">
-              <span aria-hidden className="size-2.5 rounded-sm" style={{ background: CHANNELS[channel].color }} />
-              {CHANNELS[channel].name}
-              {picked && <b className="font-semibold tabular-nums text-ink">{picked[channel]}</b>}
-            </span>
-          ))}
-        </p>
-      </figcaption>
-      <ol className="mt-3 flex h-44 items-stretch gap-1 border-b border-line" onMouseLeave={() => setShown(null)}>
+    <Panel title="New chats per day" aside={legend}>
+      <ol className="flex" onMouseLeave={() => setShown(null)}>
         {days.map((day, index) => {
-          const total = totals[index] ?? 0;
-          const label = formatDay(new Date(`${day.day}T12:00:00+08:00`));
+          const date = new Date(`${day.day}T12:00:00+08:00`);
           return (
             <li
               key={day.day}
@@ -82,32 +113,44 @@ function ChatsPerDay({ days }: { days: StatsView["days"] }) {
               onMouseEnter={() => setShown(day.day)}
               onFocus={() => setShown(day.day)}
               onBlur={() => setShown(null)}
-              className={`flex flex-1 flex-col items-center justify-end gap-0.5 rounded-t-md ${shown === day.day ? "bg-soft" : ""}`}
+              className={`relative flex min-w-0 flex-1 flex-col items-center rounded-lg pb-1.5 pt-1 transition-colors ${shown === day.day ? "bg-hover" : ""}`}
             >
               <span className="sr-only">
-                {label}: {CHANNEL_IDS.map((channel) => `${day[channel]} ${CHANNELS[channel].name}`).join(", ")}
+                {formatDay(date)}: {CHANNEL_IDS.map((channel) => `${day[channel]} ${CHANNELS[channel].name}`).join(", ")}
               </span>
-              <span aria-hidden className="text-xs tabular-nums text-muted">
-                {total || ""}
+              <span aria-hidden className="flex w-full flex-col items-center justify-end gap-0.5" style={{ height: PLOT }}>
+                <span className="text-xs tabular-nums text-muted">{totals[index] || ""}</span>
+                {[...CHANNEL_IDS]
+                  .reverse()
+                  .filter((channel) => day[channel] > 0)
+                  .map((channel, position) => (
+                    <span key={channel} className={`w-[62%] max-w-7 ${position === 0 ? "rounded-t-[4px]" : ""}`} style={{ height: (day[channel] / top) * (PLOT - 28), background: CHANNELS[channel].color }} />
+                  ))}
               </span>
-              {[...CHANNEL_IDS]
-                .reverse()
-                .filter((channel) => day[channel] > 0)
-                .map((channel, position) => (
-                  <span key={channel} aria-hidden className={`w-full max-w-6 ${position === 0 ? "rounded-t" : ""}`} style={{ height: `${(day[channel] / top) * 82}%`, background: CHANNELS[channel].color }} />
-                ))}
+              <span aria-hidden className="w-full whitespace-nowrap border-t border-line pt-1.5 text-center text-xs text-muted">
+                <span className={index % 2 === 0 ? "invisible @2xl:visible" : ""}>{date.getUTCDate()}</span>
+              </span>
+              {shown === day.day && <DayDetails day={day} title={formatDay(date)} isLate={index > days.length / 2} />}
             </li>
           );
         })}
       </ol>
-      <ol aria-hidden className="mt-1 flex gap-1 text-center text-xs text-muted">
-        {days.map(({ day }, index) => (
-          <li key={day} className="flex-1 whitespace-nowrap">
-            {index % 3 === 1 ? formatDay(new Date(`${day}T12:00:00+08:00`)).replace(/^\w+ /, "") : ""}
-          </li>
-        ))}
-      </ol>
-    </figure>
+    </Panel>
+  );
+}
+
+function DayDetails({ day, title, isLate }: { day: StatsView["days"][number]; title: string; isLate: boolean }) {
+  return (
+    <div aria-hidden className={`pointer-events-none absolute top-0 z-10 w-40 rounded-xl border border-line bg-raised px-3 py-2.5 text-[13px] shadow-lift ${isLate ? "right-full mr-1" : "left-full ml-1"}`}>
+      <p className="font-semibold">{title}</p>
+      {CHANNEL_IDS.map((channel) => (
+        <p key={channel} className="mt-1 flex items-center gap-2 text-muted">
+          <span className="size-2.5 rounded-[3px]" style={{ background: CHANNELS[channel].color }} />
+          <span className="flex-1">{CHANNELS[channel].name}</span>
+          <b className="font-semibold tabular-nums text-ink">{day[channel]}</b>
+        </p>
+      ))}
+    </div>
   );
 }
 
@@ -115,86 +158,89 @@ function Stages({ stages, followUps }: Pick<StatsView, "stages" | "followUps">) 
   const rows = STAGES.map((stage) => stages.find((row) => row.stage === stage) ?? { stage, count: 0, value: 0 });
   const top = Math.max(1, ...rows.map(({ count }) => count));
   return (
-    <section>
-      <h3 className="text-lg">Where the leads are</h3>
-      <ul className="mt-3 flex flex-col gap-2 text-sm">
+    <Panel title="Where the leads are">
+      <ul className="flex flex-col gap-3">
         {rows.map(({ stage, count, value }) => (
-          <li key={stage} className="grid grid-cols-[76px_1fr_auto] items-center gap-3">
-            {STAGE_NAMES[stage]}
-            <span aria-hidden className="block h-4">
-              <span className="block h-full rounded-r bg-ink" style={{ width: `${(count / top) * 100}%` }} />
+          <li key={stage} className="grid grid-cols-[100px_1fr_24px_76px] items-center gap-2">
+            <span className="flex items-center gap-2">
+              <StageDot stage={stage} /> {STAGE_NAMES[stage]}
             </span>
-            <span className="tabular-nums">
-              {count} <span className="text-muted">worth {formatMoney(value)}</span>
+            <span aria-hidden className="h-2.5 overflow-hidden rounded-full bg-hover">
+              <span className="block h-full rounded-full bg-ink" style={{ width: `${(count / top) * 100}%` }} />
             </span>
+            <span className="text-right font-semibold tabular-nums">{count}</span>
+            <span className="text-right tabular-nums text-muted">{formatMoney(value)}</span>
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-sm text-muted">
+      <p className="mt-4 border-t border-line pt-3 text-muted">
         {followUps.answered} of {followUps.sent} follow-ups got an answer.
       </p>
-    </section>
+    </Panel>
   );
 }
 
 function Channels({ channels }: { channels: StatsView["channels"] }) {
   return (
-    <section>
-      <h3 className="text-lg">By channel</h3>
-      <Table head={["Channel", "Chats", "Won"]}>
+    <Panel title="By channel">
+      <Table name="Chats by channel" head={["Channel", "Chats", "Closed", "Won"]}>
         {channels.map(({ channel, chats, won, closed }) => (
-          <tr key={channel} className="border-t border-line">
-            <th scope="row" className="py-2 text-left font-normal">
-              {CHANNELS[channel].name}
-            </th>
-            <td className="text-right tabular-nums">{chats}</td>
-            <td className="text-right tabular-nums">
-              {won} <span className="text-muted">of {closed} closed</span>
-            </td>
-          </tr>
+          <Row key={channel} cells={[chats, closed, `${won} (${percent(won, closed)})`]}>
+            <ChannelGlyph channel={channel} isDecoration /> {CHANNELS[channel].name}
+          </Row>
         ))}
       </Table>
-    </section>
+    </Panel>
   );
 }
 
 function Team({ team }: { team: StatsView["team"] }) {
   return (
-    <section>
-      <h3 className="text-lg">The team</h3>
-      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="The team's numbers">
-        <Table head={["Person", "Chats", "Open now", "Answers in", "Won", "Sold"]}>
-          {team.map(({ id, name, open, chats, answer, won, revenue }) => (
-            <tr key={id} className="border-t border-line">
-              <th scope="row" className="whitespace-nowrap py-2 text-left font-normal">
-                {name}
-              </th>
-              <td className="text-right tabular-nums">{chats}</td>
-              <td className="text-right tabular-nums">{open}</td>
-              <td className="whitespace-nowrap pl-3 text-right tabular-nums">{answer === null ? "none yet" : formatDuration(answer)}</td>
-              <td className="text-right tabular-nums">{won}</td>
-              <td className="pl-3 text-right tabular-nums">{formatMoney(revenue)}</td>
-            </tr>
-          ))}
-        </Table>
-      </div>
-    </section>
+    <Panel title="The team">
+      <Table name="The team's numbers" head={["Person", "Chats", "Open now", "Answers in", "Won", "Sold"]}>
+        {team.map(({ id, name, open, chats, answer, won, revenue }) => (
+          <Row key={id} cells={[chats, open, answer === null ? "None yet" : formatDuration(answer), won, formatMoney(revenue)]}>
+            <Avatar name={name} size={26} /> {name}
+          </Row>
+        ))}
+      </Table>
+      <p className="mt-3 flex items-center gap-2 border-t border-line pt-3 text-muted">
+        <AssistantAvatar size={20} /> Chats the assistant kept are not counted here.
+      </p>
+    </Panel>
   );
 }
 
-function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
+function Table({ name, head, children }: { name: string; head: string[]; children: ReactNode }) {
   return (
-    <table className="mt-2 w-full text-sm">
-      <thead>
-        <tr className="text-muted">
-          {head.map((name, index) => (
-            <th key={name} scope="col" className={`whitespace-nowrap py-1.5 font-normal ${index === 0 ? "text-left" : "pl-3 text-right"}`}>
-              {name}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>{children}</tbody>
-    </table>
+    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={name}>
+      <table className="w-full">
+        <thead>
+          <tr className="text-[13px] text-muted">
+            {head.map((title, index) => (
+              <th key={title} scope="col" className={`whitespace-nowrap pb-2 font-normal ${index === 0 ? "text-left" : "pl-4 text-right"}`}>
+                {title}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  );
+}
+
+function Row({ cells, children }: { cells: (string | number)[]; children: ReactNode }) {
+  return (
+    <tr className="border-t border-line">
+      <th scope="row" className="py-2.5 text-left font-medium">
+        <span className="flex items-center gap-2.5 whitespace-nowrap">{children}</span>
+      </th>
+      {cells.map((cell, index) => (
+        <td key={index} className="whitespace-nowrap pl-4 text-right tabular-nums">
+          {cell}
+        </td>
+      ))}
+    </tr>
   );
 }

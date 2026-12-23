@@ -2,16 +2,21 @@ import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, use
 import { useState } from "react";
 import { formatMoney } from "@/domain/money";
 import { canWorkOn } from "@/domain/permissions";
+import { formatWhen } from "@/domain/time";
 import { STAGES, type Stage } from "@/domain/types";
 import type { ChatRow } from "@/server/views";
-import { ChannelIcon, NeedsPerson } from "../parts";
+import { Avatar } from "../kit/Avatar";
+import { CHANNELS } from "../kit/Channel";
+import { NeedsPerson } from "../kit/Status";
+import { STAGE_NAMES } from "../names";
 import { useAction } from "../useDesk";
+import { onPlainClick, toHref } from "../useRoute";
 import type { DeskProps } from "./Desk";
-import { STAGE_NAMES } from "./stages";
+import { StageDot } from "./StageDot";
 
 const SHOWN = 12;
 
-export function Pipeline({ me, desk, onOpenChat }: DeskProps) {
+export function Pipeline({ me, desk, go }: DeskProps) {
   const action = useAction();
   // Shown at once, and dropped when the server has answered: then `desk` holds the truth.
   const [moving, setMoving] = useState<{ id: string; stage: Stage } | null>(null);
@@ -19,8 +24,8 @@ export function Pipeline({ me, desk, onOpenChat }: DeskProps) {
   // Mouse and pen. With a keyboard or on a phone, the stage menu in the chat does the same.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const leads = desk.chats.map((chat) => (chat.id === moving?.id ? { ...chat, stage: moving.stage } : chat));
-
   const held = leads.find(({ id }) => id === heldId);
+  const open = leads.filter(({ stage }) => stage !== "won" && stage !== "lost");
 
   const drop = ({ active, over }: DragEndEvent) => {
     setHeldId(null);
@@ -30,39 +35,64 @@ export function Pipeline({ me, desk, onOpenChat }: DeskProps) {
     setMoving({ id: lead.id, stage });
     action.mutate({ type: "set_stage", conversationId: lead.id, stage }, { onSettled: () => setMoving(null) });
   };
+  const now = new Date(desk.now);
 
   return (
-    <DndContext id="pipeline" sensors={sensors} onDragStart={({ active }) => setHeldId(String(active.id))} onDragCancel={() => setHeldId(null)} onDragEnd={drop}>
-      <div className="grid min-h-0 flex-1 auto-cols-[minmax(176px,1fr)] grid-flow-col gap-2 overflow-x-auto p-3 lg:auto-cols-[minmax(150px,1fr)] lg:p-4">
-        {STAGES.map((stage) => (
-          <Column key={stage} stage={stage} leads={leads.filter((lead) => lead.stage === stage)} mayMove={(lead) => canWorkOn(me, lead)} onOpenChat={onOpenChat} />
-        ))}
-      </div>
-      <DragOverlay dropAnimation={null}>{held && <div className="rotate-2 cursor-grabbing rounded-lg bg-paper px-2.5 py-2 text-sm shadow-xl"><CardText lead={held} /></div>}</DragOverlay>
-    </DndContext>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 pb-4 pt-6 lg:px-5">
+        <h1 className="text-[26px]">Pipeline</h1>
+        <p className="text-[15px] text-muted">
+          {open.length} open leads worth {formatMoney(valueOf(open))}. <span className="hidden pointer-fine:inline">Drag a card to move it.</span>
+        </p>
+      </header>
+      <DndContext id="pipeline" sensors={sensors} onDragStart={({ active }) => setHeldId(String(active.id))} onDragCancel={() => setHeldId(null)} onDragEnd={drop}>
+        <div tabIndex={0} role="region" aria-label="Leads by stage" className="relative grid min-h-0 flex-1 snap-x scroll-px-4 auto-cols-[minmax(184px,1fr)] grid-flow-col gap-2.5 overflow-x-auto px-4 pb-4 -outline-offset-2 lg:scroll-px-5 lg:px-5">
+          {STAGES.map((stage) => (
+            <Column key={stage} stage={stage} leads={leads.filter((lead) => lead.stage === stage)} now={now} mayMove={(lead) => canWorkOn(me, lead)} go={go} />
+          ))}
+        </div>
+        <DragOverlay dropAnimation={null}>
+          {held && (
+            <div className="rotate-2 cursor-grabbing rounded-xl border border-line bg-raised p-3 text-ink shadow-lift">
+              <CardText lead={held} now={now} />
+            </div>
+          )}
+        </DragOverlay>
+      </DndContext>
+    </div>
   );
 }
 
-function Column({ stage, leads, mayMove, onOpenChat }: { stage: Stage; leads: ChatRow[]; mayMove: (lead: ChatRow) => boolean; onOpenChat: DeskProps["onOpenChat"] }) {
+const valueOf = (leads: ChatRow[]) => leads.reduce((sum, { value }) => sum + (value ?? 0), 0);
+
+interface ColumnProps {
+  stage: Stage;
+  leads: ChatRow[];
+  now: Date;
+  mayMove: (lead: ChatRow) => boolean;
+  go: DeskProps["go"];
+}
+
+function Column({ stage, leads, now, mayMove, go }: ColumnProps) {
   const [limit, setLimit] = useState(SHOWN);
   const { setNodeRef, isOver } = useDroppable({ id: stage });
-  const value = leads.reduce((sum, lead) => sum + (lead.value ?? 0), 0);
   return (
-    <section ref={setNodeRef} aria-label={STAGE_NAMES[stage]} className={`flex min-h-0 flex-col rounded-xl p-1.5 ${isOver ? "bg-tint" : "bg-soft"}`}>
-      <header className="px-2 pb-2 pt-1.5">
-        <h2 className="flex items-baseline justify-between text-base">
-          {STAGE_NAMES[stage]} <span className="font-sans text-sm font-normal text-muted">{leads.length}</span>
+    <section ref={setNodeRef} aria-label={STAGE_NAMES[stage]} className={`flex min-h-0 snap-start flex-col rounded-2xl transition-colors ${isOver ? "bg-picked" : "bg-wash"}`}>
+      <header className="px-3.5 pb-2.5 pt-3">
+        <h2 className="flex items-center gap-2 text-sm">
+          <StageDot stage={stage} /> {STAGE_NAMES[stage]} <span className="font-normal tabular-nums text-muted">{leads.length}</span>
         </h2>
-        <p className="text-sm tabular-nums text-muted">{formatMoney(value)}</p>
+        <p className="mt-0.5 tabular-nums text-muted">{formatMoney(valueOf(leads))}</p>
       </header>
-      <ul className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
+      <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+        {leads.length === 0 && <li className="m-1 rounded-xl border border-dashed border-line px-3 py-5 text-center text-[13px] text-muted">{stage === "new" ? "New chats start here" : "No leads"}</li>}
         {leads.slice(0, limit).map((lead) => (
-          <Card key={lead.id} lead={lead} mayMove={mayMove(lead)} onOpen={() => onOpenChat(lead.id)} />
+          <Card key={lead.id} lead={lead} now={now} mayMove={mayMove(lead)} go={go} />
         ))}
         {leads.length > limit && (
           <li>
-            <button type="button" onClick={() => setLimit(limit + SHOWN)} className="min-h-9 w-full rounded-lg text-sm text-muted underline-offset-2 hover:underline">
-              Show more
+            <button type="button" onClick={() => setLimit(limit + SHOWN)} className="min-h-9 w-full rounded-lg font-medium text-muted hover:bg-hover hover:text-ink">
+              Show {Math.min(SHOWN, leads.length - limit)} more
             </button>
           </li>
         )}
@@ -71,29 +101,40 @@ function Column({ stage, leads, mayMove, onOpenChat }: { stage: Stage; leads: Ch
   );
 }
 
-function Card({ lead, mayMove, onOpen }: { lead: ChatRow; mayMove: boolean; onOpen: () => void }) {
+function Card({ lead, now, mayMove, go }: { lead: ChatRow; now: Date; mayMove: boolean; go: DeskProps["go"] }) {
   const { setNodeRef, listeners, isDragging } = useDraggable({ id: lead.id, disabled: !mayMove });
   return (
-    <li ref={setNodeRef} {...(mayMove ? listeners : {})} className={isDragging ? "opacity-40" : ""}>
-      <button type="button" onClick={onOpen} className={`block w-full rounded-lg bg-paper px-2.5 py-2 text-left text-sm hover:shadow-sm ${mayMove ? "cursor-grab" : ""}`}>
-        <CardText lead={lead} />
-      </button>
+    <li ref={setNodeRef} {...(mayMove ? listeners : {})} className={isDragging ? "opacity-35" : ""}>
+      <a
+        href={toHref({ chatId: lead.id })}
+        draggable={false}
+        onClick={onPlainClick(() => go({ chatId: lead.id }))}
+        className="block select-none rounded-xl border border-line bg-raised p-3 shadow-card transition hover:border-muted/50 hover:shadow-lift"
+      >
+        <CardText lead={lead} now={now} />
+      </a>
     </li>
   );
 }
 
-function CardText({ lead }: { lead: ChatRow }) {
+function CardText({ lead, now }: { lead: ChatRow; now: Date }) {
   return (
     <>
-      <span className="flex items-center gap-1.5">
-        <ChannelIcon channel={lead.channel} size={14} />
-        <span className="min-w-0 flex-1 truncate font-medium">{lead.customer}</span>
+      <span className="flex items-center gap-2">
+        <Avatar name={lead.customer} channel={lead.channel} size={26} />
+        <span className="min-w-0 flex-1 truncate font-semibold">{lead.customer}</span>
+        <span className="sr-only">{CHANNELS[lead.channel].name}</span>
       </span>
-      <span className="flex justify-between gap-1 text-muted">
-        <span className="truncate">{lead.product ?? "No bike yet"}</span>
-        {lead.value !== null && <span className="tabular-nums">{formatMoney(lead.value).slice(1)}</span>}
+      <span className="mt-2.5 block text-muted">{lead.product ?? "No bike yet"}</span>
+      <span className="flex items-baseline justify-between gap-2">
+        <span className="font-semibold tabular-nums">{lead.value === null ? "" : formatMoney(lead.value)}</span>
+        <span className="text-xs text-muted">{formatWhen(new Date(lead.lastMessageAt), now)}</span>
       </span>
-      {(lead.handler === "waiting" || lead.hasDraftOrder) && <NeedsPerson>{lead.hasDraftOrder ? "Order to confirm" : "Needs a person"}</NeedsPerson>}
+      {(lead.handler === "waiting" || lead.hasDraftOrder) && (
+        <span className="mt-2 flex">
+          <NeedsPerson>{lead.hasDraftOrder ? "Order to confirm" : "Needs a person"}</NeedsPerson>
+        </span>
+      )}
     </>
   );
 }

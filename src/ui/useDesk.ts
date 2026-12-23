@@ -12,8 +12,13 @@ export interface RealtimeConfig {
 
 const deskKey = ({ chatId, scriptId }: DeskQuery) => ["desk", chatId, scriptId] as const;
 
+interface Start {
+  desk: DeskView;
+  chatId: string | null;
+}
+
 /** The desk, kept fresh: at once through Supabase Realtime where it is connected, by asking again otherwise. */
-export function useDesk(query: DeskQuery, initial: DeskView, realtime: RealtimeConfig | null): DeskView {
+export function useDesk(query: DeskQuery, { desk: initial, chatId: initialChatId }: Start, realtime: RealtimeConfig | null): DeskView {
   const client = useQueryClient();
   const isListening = useRealtime(realtime);
   const { data, error } = useQuery({
@@ -22,7 +27,7 @@ export function useDesk(query: DeskQuery, initial: DeskView, realtime: RealtimeC
       const known = client.getQueryData<DeskView>(deskKey(query));
       return (await api.desk(query, known?.revision)) ?? known ?? initial;
     },
-    initialData: query.chatId === null && query.scriptId === initial.phone?.scriptId ? initial : undefined,
+    initialData: query.chatId === initialChatId && query.scriptId === (initial.phone?.scriptId ?? "") ? initial : undefined,
     placeholderData: keepPreviousData,
     // Realtime only says "something changed", and a lost connection says nothing. So a slow check stays.
     refetchInterval: ({ state }) => (isBusy(state.data) ? 700 : isListening ? 20_000 : 2_500),

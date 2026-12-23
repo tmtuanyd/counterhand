@@ -44,18 +44,19 @@ try {
   await page.goto(link);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Save and open the inbox" }).click();
-  await page.getByRole("button", { name: "Sign out Mara" }).waitFor();
+  await page.getByRole("button", { name: "Account: Mara" }).waitFor();
   assert.equal(await page.getByRole("region", { name: "The customer's phone" }).count(), 0);
   console.log("ok  an invitation link leads to a password and into the shop");
 
-  await page.getByRole("button", { name: "Sign out Mara" }).click();
+  await page.getByRole("button", { name: "Account: Mara" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("not the password");
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByText("The email address or the password is wrong.").waitFor();
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("button", { name: "Sign out Mara" }).waitFor();
+  await page.getByRole("button", { name: "Account: Mara" }).waitFor();
   const again = await browser.newPage();
   await again.goto(link);
   await again.getByLabel("Password").fill(PASSWORD);
@@ -63,7 +64,7 @@ try {
   await again.getByText("This link was used before").waitFor();
   console.log("ok  sign out, sign in, a wrong password, and a link that works once");
 
-  await page.getByRole("tab", { name: "Connections" }).click();
+  await page.getByRole("link", { name: "Connections" }).click();
   await page.getByLabel("Name").fill("Jonah Pike");
   await page.getByLabel("Email").fill(email.replace("mara", "jonah"));
   await page.getByRole("button", { name: "Add person" }).click();
@@ -73,7 +74,7 @@ try {
   const demo = await browser.newPage();
   const heard = new Promise<void>((resolve) => demo.on("websocket", (socket) => socket.on("framereceived", ({ payload }) => String(payload).includes("revision") && resolve())));
   await demo.goto(APP_URL);
-  await demo.getByRole("heading", { name: "Counterhand" }).waitFor();
+  await demo.getByRole("heading", { name: "Inbox" }).waitFor();
   await demo.waitForTimeout(2000);
   await demo.getByRole("button", { name: /stop driving to work/ }).click();
   await withTimeout(heard, "No change was announced through Realtime");

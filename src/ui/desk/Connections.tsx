@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Check, CircleAlert, Copy } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { AUTOMATION_LABELS } from "@/domain/automation";
 import { canChangeSettings } from "@/domain/permissions";
@@ -7,72 +8,89 @@ import { ROLES, type Role } from "@/domain/types";
 import type { DeskView, ShopView } from "@/server/views";
 import { api } from "../api";
 import type { Me } from "../App";
-import { Button, ChannelIcon, CHANNELS } from "../parts";
+import { Avatar } from "../kit/Avatar";
+import { Button } from "../kit/Button";
+import { ChannelGlyph, CHANNELS } from "../kit/Channel";
+import { Choice } from "../kit/Choice";
+import { Page, Panel } from "../kit/Page";
+import { Skeleton, Tag } from "../kit/Status";
+import { Toggle } from "../kit/Toggle";
+import { ROLE_NAMES } from "../names";
 import { useAction } from "../useDesk";
 
 export function Connections({ me, desk }: { me: Me; desk: DeskView }) {
   const { data, error } = useQuery({ queryKey: ["shop", desk.revision], queryFn: api.shop, placeholderData: keepPreviousData });
-  if (error) return <p className="p-6 text-muted">{error.message}</p>;
-  if (!data) return <p className="p-6 text-muted">Loading the connections</p>;
-  const mayChange = canChangeSettings(me);
-  const when = (at: string) => formatWhen(new Date(at), new Date(desk.now));
+  const text = canChangeSettings(me) ? "Where messages come in, what is answered automatically, and who hears about it." : "Only an admin can change these settings.";
   return (
-    <div tabIndex={0} role="region" aria-label="Connections" className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto px-4 py-5 lg:px-6">
-      {!mayChange && <p className="text-muted">Only an admin can change these settings.</p>}
-      <Channels accounts={data.accounts} mayChange={mayChange} />
-      <CommentRule key={JSON.stringify(data.rule)} rule={data.rule} mayChange={mayChange} />
-      <Block title="n8n" text={data.connections.n8n ? "Sends these to your workflows, and tries again until they arrive." : "No n8n is connected here. With one, these would go to your workflows: a message to the team, a row in a sheet, a reminder."}>
-        <Log empty="Nothing yet. Bookings, orders and calls for a person show up here.">
-          {data.news.map(({ id, type, customer, createdAt, deliveredAt, error: problem }) => (
-            <Line key={id} time={when(createdAt)} status={deliveredAt ? "delivered" : (problem ?? "not sent")}>
-              {AUTOMATION_LABELS[type]}: {customer}
-            </Line>
-          ))}
-        </Log>
-      </Block>
-      <Block title="Webhooks from Meta" text="Every message and comment comes in here. In this demo the phone on the left builds and signs the same requests.">
-        <Log empty="Nothing yet. Send a message from the phone.">
-          {data.webhooks.map(({ id, channel, summary, receivedAt, error: problem }) => (
-            <Line key={id} time={when(receivedAt)} status={problem ?? "handled"}>
-              <ChannelIcon channel={channel} size={14} /> {summary}
-            </Line>
-          ))}
-        </Log>
-      </Block>
-      <Team me={me} desk={desk} hasLogins={data.connections.supabase} />
-    </div>
+    <Page title="Connections" text={text}>
+      {error ? <p role="alert">{error.message}</p> : data ? <Content me={me} desk={desk} shop={data} /> : <Skeleton label="Loading the connections…" />}
+    </Page>
   );
 }
 
-function Block({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+function Content({ me, desk, shop }: { me: Me; desk: DeskView; shop: ShopView }) {
+  const mayChange = canChangeSettings(me);
+  const when = (at: string) => formatWhen(new Date(at), new Date(desk.now));
   return (
-    <section>
-      <h2 className="text-xl">{title}</h2>
-      <p className="mt-1 max-w-[62ch] text-sm text-muted">{text}</p>
-      {children}
-    </section>
+    <>
+      <Channels accounts={shop.accounts} mayChange={mayChange} />
+      <CommentRule key={JSON.stringify(shop.rule)} rule={shop.rule} mayChange={mayChange} />
+      <div className="grid gap-4 @3xl:grid-cols-2">
+        <Panel
+          title="News for n8n"
+          text={shop.connections.n8n ? "Sent to your workflows, and tried again until they arrive." : "No n8n is connected here. With one, these would go to your workflows: a message to the team, a row in a sheet, a reminder."}
+        >
+          <Log empty="Nothing yet. Bookings, orders and calls for a person show up here.">
+            {shop.news.map(({ id, type, customer, createdAt, deliveredAt, error: problem }) => (
+              <Line key={id} time={when(createdAt)} status={deliveredAt ? "Delivered" : (problem ?? "Not sent")} isDone={deliveredAt !== null}>
+                {AUTOMATION_LABELS[type]}: {customer}
+              </Line>
+            ))}
+          </Log>
+        </Panel>
+        <Panel title="Webhooks from Meta" text="Every message and comment comes in here, and its signature is checked. In this demo the phone builds and signs the same requests.">
+          <Log empty="Nothing yet. Send a message from the phone.">
+            {shop.webhooks.map(({ id, channel, summary, receivedAt, error: problem }) => (
+              <Line key={id} time={when(receivedAt)} status={problem ?? "Handled"} isDone={problem === null}>
+                <ChannelGlyph channel={channel} size={14} /> <span className="truncate">{summary}</span>
+              </Line>
+            ))}
+          </Log>
+        </Panel>
+      </div>
+      <Team me={me} desk={desk} hasLogins={shop.connections.supabase} />
+    </>
   );
 }
 
 function Channels({ accounts, mayChange }: { accounts: ShopView["accounts"]; mayChange: boolean }) {
   const action = useAction();
   return (
-    <Block title="Channels" text="Switch the assistant off on a channel, and every new message there goes to the team.">
-      <ul className="mt-3 flex flex-col divide-y divide-line border-y border-line">
-        {accounts.map(({ channel, name, transport, isAiEnabled }) => (
-          <li key={channel} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
-            <ChannelIcon channel={channel} size={18} />
-            <span className="min-w-40 flex-1">
-              <span className="font-medium">{CHANNELS[channel].name}</span> <span className="text-sm text-muted">{name}, {transport === "meta" ? "connected to Meta" : "simulated"}</span>
+    <ul aria-label="Channels" className="grid gap-4 @2xl:grid-cols-3">
+      {accounts.map(({ channel, name, transport, isAiEnabled }) => (
+        <li key={channel} className="flex flex-col gap-4 rounded-2xl border border-line bg-raised p-4">
+          <div className="flex items-start gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl" style={{ background: CHANNELS[channel].color }}>
+              <ChannelGlyph channel={channel} size={20} color="#fff" isDecoration />
             </span>
-            <label className="flex min-h-9 items-center gap-2 text-sm">
-              <input type="checkbox" checked={isAiEnabled} disabled={!mayChange || action.isPending} onChange={({ target }) => action.mutate({ type: "set_ai", channel, isEnabled: target.checked })} className="size-4 accent-[var(--ink)]" />
-              Assistant answers
-            </label>
-          </li>
-        ))}
-      </ul>
-    </Block>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base">{CHANNELS[channel].name}</h2>
+              <p className="truncate text-muted">{name}</p>
+            </div>
+            {transport === "meta" ? <Tag tone="good">Connected</Tag> : <Tag>Simulated</Tag>}
+          </div>
+          <div className="flex justify-between border-t border-line pt-2.5 *:flex-1 *:justify-between">
+            <Toggle
+              label="Assistant answers"
+              fullLabel={`Assistant answers on ${CHANNELS[channel].name}`}
+              isOn={isAiEnabled}
+              isDisabled={!mayChange || action.isPending}
+              onChange={(isEnabled) => action.mutate({ type: "set_ai", channel, isEnabled })}
+            />
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -80,40 +98,47 @@ function CommentRule({ rule, mayChange }: { rule: ShopView["rule"]; mayChange: b
   const [words, setWords] = useState(rule.keywords.join(", "));
   const [isEnabled, setIsEnabled] = useState(rule.isEnabled);
   const action = useAction();
+  const hasChanged = words !== rule.keywords.join(", ") || isEnabled !== rule.isEnabled;
   const save = (event: FormEvent) => {
     event.preventDefault();
     action.mutate({ type: "set_comment_rule", keywords: words.split(",").map((word) => word.trim()).filter(Boolean), isEnabled });
   };
   return (
-    <Block title="Comments" text="A comment with one of these words gets a short public reply and one private message with the price.">
-      <form onSubmit={save} className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <input aria-label="Words, separated by commas" required disabled={!mayChange} value={words} onChange={(event) => setWords(event.target.value)} className="min-h-10 min-w-60 flex-1 rounded-lg border border-line bg-paper px-3 text-base lg:text-sm" />
-        <label className="flex min-h-9 items-center gap-2 text-sm">
-          <input type="checkbox" disabled={!mayChange} checked={isEnabled} onChange={({ target }) => setIsEnabled(target.checked)} className="size-4 accent-[var(--ink)]" />
-          Answer comments
-        </label>
-        <Button type="submit" disabled={!mayChange || action.isPending || (words === rule.keywords.join(", ") && isEnabled === rule.isEnabled)}>
+    <Panel title="Comments under posts" text="A comment with one of these words gets a short public reply and one private message with the price." aside={<Toggle label="Answer comments" isOn={isEnabled} isDisabled={!mayChange} onChange={setIsEnabled} />}>
+      <form onSubmit={save} className="flex flex-wrap items-center gap-2">
+        <input name="words" aria-label="Words, separated by commas" autoComplete="off" required disabled={!mayChange} value={words} onChange={(event) => setWords(event.target.value)} className={`${FIELD} min-w-52 flex-1`} />
+        <Button type="submit" look={hasChanged ? "main" : "quiet"} disabled={!mayChange || action.isPending || !hasChanged} className="min-h-10">
           Save rule
         </Button>
       </form>
-    </Block>
+    </Panel>
   );
 }
 
+const FIELD = "min-h-10 rounded-[9px] border border-line bg-raised px-3 text-base transition-colors focus:border-muted disabled:opacity-60 lg:text-sm";
+
 function Log({ empty, children }: { empty: string; children: ReactNode[] }) {
-  if (children.length === 0) return <p className="mt-3 border-y border-line py-3 text-sm">{empty}</p>;
-  return <ul className="mt-3 flex flex-col divide-y divide-line border-y border-line text-sm">{children}</ul>;
+  if (children.length === 0) return <p className="rounded-xl bg-wash px-4 py-5 text-center text-muted">{empty}</p>;
+  return <ul className="flex flex-col divide-y divide-line">{children}</ul>;
 }
 
-function Line({ time, status, children }: { time: string; status: string; children: ReactNode }) {
+function Line({ time, status, isDone, children }: { time: string; status: string; isDone: boolean; children: ReactNode }) {
   return (
-    <li className="flex items-center gap-3 py-2">
-      <span className="w-20 shrink-0 text-muted">{time}</span>
-      <span className="flex min-w-0 flex-1 items-center gap-1.5">{children}</span>
-      <span className="text-right text-muted">{status}</span>
+    <li className="flex items-center gap-3 py-2 first:pt-0 last:pb-0">
+      <span className="flex min-w-0 flex-1 items-center gap-2">{children}</span>
+      <span className="shrink-0 text-xs text-muted">{time}</span>
+      <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted">
+        {isDone ? <Check size={14} aria-hidden className="text-good" /> : <CircleAlert size={14} aria-hidden />}
+        {status}
+      </span>
     </li>
   );
 }
+
+const TEAM_TEXT = {
+  demo: "In this demo you can play all three people: open the menu with your initials. A real team signs in with email and password.",
+  shop: "Agents work on free chats and their own. Admins can open every chat and change settings.",
+};
 
 function Team({ me, desk, hasLogins }: { me: Me; desk: DeskView; hasLogins: boolean }) {
   const [link, setLink] = useState<{ name: string; url: string } | null>(null);
@@ -131,12 +156,13 @@ function Team({ me, desk, hasLogins }: { me: Me; desk: DeskView; hasLogins: bool
     );
   };
   return (
-    <Block title="Team" text={me.isDemo ? "In this demo you can play all three people, in the menu at the top. A real team signs in with email and password." : "Agents work on free chats and their own. Admins can open every chat and change settings."}>
-      <ul className="mt-3 flex flex-col divide-y divide-line border-y border-line text-sm">
+    <Panel title="Team" text={me.isDemo ? TEAM_TEXT.demo : TEAM_TEXT.shop}>
+      <ul className="flex flex-col divide-y divide-line">
         {desk.people.map(({ id, name, role }) => (
-          <li key={id} className="flex min-h-11 items-center gap-3 py-1.5">
+          <li key={id} className="flex min-h-13 items-center gap-3 py-2">
+            <Avatar name={name} size={32} />
             <span className="flex-1 font-medium">{name}</span>
-            <span className="text-muted">{role}</span>
+            <Tag>{ROLE_NAMES[role]}</Tag>
             {mayInvite && (
               <Button disabled={action.isPending} onClick={() => action.mutate({ type: "new_link", personId: id }, show(name))}>
                 New sign-in link
@@ -145,37 +171,43 @@ function Team({ me, desk, hasLogins }: { me: Me; desk: DeskView; hasLogins: bool
           </li>
         ))}
       </ul>
-      {link && (
-        <p className="mt-3 rounded-lg bg-tint px-3 py-2 text-sm">
-          Send this link to {link.name}. It works once. <code className="block select-all break-all">{link.url}</code>
-        </p>
-      )}
+      {link && <InviteLink key={link.url} {...link} />}
       {mayInvite && (
-        <form onSubmit={invite} className="mt-3 flex flex-wrap items-end gap-2 text-sm">
+        <form onSubmit={invite} className="mt-4 flex flex-wrap items-end gap-3 border-t border-line pt-4">
           <Field name="name" label="Name" type="text" />
           <Field name="email" label="Email" type="email" />
-          <label className="flex flex-col gap-1">
-            Role
-            <select name="role" defaultValue="agent" className="min-h-10 rounded-lg border border-line bg-paper px-2">
-              {ROLES.map((role) => (
-                <option key={role}>{role}</option>
-              ))}
-            </select>
-          </label>
+          <div className="flex flex-col gap-1">
+            <span aria-hidden>Role</span>
+            <Choice<Role> name="role" label="Role" value="agent" options={ROLES.map((role) => ({ value: role, label: ROLE_NAMES[role] }))} className="min-h-10 w-28" />
+          </div>
           <Button type="submit" look="main" disabled={action.isPending} className="min-h-10">
             Add person
           </Button>
         </form>
       )}
-    </Block>
+    </Panel>
+  );
+}
+
+function InviteLink({ name, url }: { name: string; url: string }) {
+  const [isCopied, setIsCopied] = useState(false);
+  return (
+    <div className="arrive mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-tide-soft px-4 py-3 text-tide-ink">
+      <p className="min-w-60 flex-1">
+        Send this link to {name}. It works once. <code className="mt-1 block select-all break-all text-[13px]">{url}</code>
+      </p>
+      <Button onClick={() => void navigator.clipboard.writeText(url).then(() => setIsCopied(true))}>
+        {isCopied ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />} {isCopied ? "Copied" : "Copy link"}
+      </Button>
+    </div>
   );
 }
 
 function Field({ name, label, type }: { name: string; label: string; type: string }) {
   return (
-    <label className="flex min-w-40 flex-1 flex-col gap-1">
+    <label className="flex min-w-44 flex-1 flex-col gap-1">
       {label}
-      <input name={name} type={type} required className="min-h-10 rounded-lg border border-line bg-paper px-3 text-base lg:text-sm" />
+      <input name={name} type={type} required autoComplete="off" spellCheck={false} className={FIELD} />
     </label>
   );
 }

@@ -20,7 +20,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {/* Always in the page, so a screen reader notices the text when it appears. */}
       <div role="status" className="pointer-events-none fixed inset-x-4 bottom-20 z-50 flex justify-center lg:bottom-6">
-        {message && <p className="arrive max-w-md rounded-xl bg-action px-4 py-3 text-on-action shadow-lg">{message}</p>}
+        {message && <p className="arrive max-w-md rounded-xl border border-shell-line bg-shell-raised px-4 py-3 font-medium text-shell-ink shadow-lift">{message}</p>}
       </div>
     </ToastContext>
   );

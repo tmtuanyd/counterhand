@@ -1,81 +1,91 @@
 @import "tailwindcss";
-@import "@fontsource-variable/gabarito";
 @import "@fontsource-variable/instrument-sans";
 
-@custom-variant dark (@media (prefers-color-scheme: dark));
-
+/*
+ * Colour says who has the chat, everywhere in the app:
+ *   tide    the assistant did it
+ *   ink     a person on the team did it
+ *   alert   a person has to act
+ * The dark shell is the shop. The light sheet on it is the team's work.
+ */
 :root {
   color-scheme: light dark;
-  --ground: #f4f1f5;
-  --paper: #ffffff;
-  --ink: #2b1d2e;
-  --muted: #6d5d72;
-  --line: #ded6e1;
-  --soft: #ece6ee;
-  --tint: #e9dff0;
-  --action: #2b1d2e;
-  --on-action: #ffffff;
-  /* The counter between customer and team. Dark in both modes. */
-  --counter: #2b1d2e;
-  --counter-raised: #3c2b40;
-  --counter-ink: #f3ebf5;
-  --counter-muted: #bca9c2;
-  /* Hi-vis orange means one thing: a person is needed. */
-  --alert: #ff7a1a;
-  --alert-soft: #ffe9d8;
-  --alert-ink: #7d3300;
-  --good: #0f7f52;
-  --bad: #b3261e;
-  /* Checked against each other for colour-blind readers. */
-  --whatsapp: #0f7f52;
-  --instagram: #d6538f;
-  --messenger: #3f6fd6;
-}
+  --shell: light-dark(#231529, #0c080e);
+  --shell-raised: light-dark(#38253f, #231829);
+  --shell-line: light-dark(#4a3552, #35263c);
+  --shell-ink: #f6f0f8;
+  --shell-muted: #bfadc6;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ground: #171019;
-    --paper: #241829;
-    --ink: #f3ebf5;
-    --muted: #b5a3bb;
-    --line: #3d2d42;
-    --soft: #31223a;
-    --tint: #453052;
-    --action: #f3ebf5;
-    --on-action: #241829;
-    --counter: #0f0a11;
-    --counter-raised: #281b2d;
-    --alert-soft: #4a2a12;
-    --alert-ink: #ffc49a;
-    --good: #35b57f;
-    --bad: #ff9087;
-    --whatsapp: #35b57f;
-    --instagram: #c04c86;
-    --messenger: #5f8cf0;
-  }
+  --sheet: light-dark(#ffffff, #18111b);
+  --wash: light-dark(#f8f5f9, #201724);
+  --raised: light-dark(#ffffff, #271c2c);
+  --ink: light-dark(#231529, #f4edf6);
+  --muted: light-dark(#6b5b71, #b3a1b9);
+  --line: light-dark(#e9e2ec, #362a3b);
+  --hover: light-dark(#f2ecf4, #2d2133);
+  --picked: light-dark(#ebe2ee, #3a2b42);
+  --action: light-dark(#231529, #f4edf6);
+  --on-action: light-dark(#ffffff, #231529);
+
+  --tide: light-dark(#0b7285, #5cc8da);
+  --tide-soft: light-dark(#e1f3f6, #12343c);
+  --tide-line: light-dark(#b5dfe6, #1f505b);
+  --tide-ink: light-dark(#0a5160, #b4e9f2);
+  --alert: #ff7a1a;
+  --alert-soft: light-dark(#fff0e4, #43260f);
+  --alert-line: light-dark(#ffd0ab, #6e3f19);
+  --alert-ink: light-dark(#7d3300, #ffc79f);
+  --good: light-dark(#0a6b44, #46c78f);
+  --good-soft: light-dark(#e3f5ec, #15382a);
+  --bad: light-dark(#b3261e, #ff9a91);
+
+  /* Checked against each other for colour-blind readers. */
+  --whatsapp: light-dark(#0f7f52, #35b57f);
+  --instagram: light-dark(#d6538f, #c04c86);
+  --messenger: light-dark(#3f6fd6, #5f8cf0);
+
+  /* Behind an avatar, for the gap around its channel mark. */
+  --around: var(--sheet);
+  --shadow-tint: light-dark(rgb(35 21 41 / 0.1), rgb(0 0 0 / 0.5));
+}
+html[data-theme="light"] {
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 @theme inline {
-  --color-ground: var(--ground);
-  --color-paper: var(--paper);
+  --color-shell: var(--shell);
+  --color-shell-raised: var(--shell-raised);
+  --color-shell-line: var(--shell-line);
+  --color-shell-ink: var(--shell-ink);
+  --color-shell-muted: var(--shell-muted);
+  --color-sheet: var(--sheet);
+  --color-wash: var(--wash);
+  --color-raised: var(--raised);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-line: var(--line);
-  --color-soft: var(--soft);
-  --color-tint: var(--tint);
+  --color-hover: var(--hover);
+  --color-picked: var(--picked);
   --color-action: var(--action);
   --color-on-action: var(--on-action);
-  --color-counter: var(--counter);
-  --color-counter-raised: var(--counter-raised);
-  --color-counter-ink: var(--counter-ink);
-  --color-counter-muted: var(--counter-muted);
+  --color-tide: var(--tide);
+  --color-tide-soft: var(--tide-soft);
+  --color-tide-line: var(--tide-line);
+  --color-tide-ink: var(--tide-ink);
   --color-alert: var(--alert);
   --color-alert-soft: var(--alert-soft);
+  --color-alert-line: var(--alert-line);
   --color-alert-ink: var(--alert-ink);
   --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
   --color-bad: var(--bad);
   --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
-  --font-display: "Gabarito Variable", "Instrument Sans Variable", system-ui, sans-serif;
+  --shadow-card: 0 1px 2px var(--shadow-tint);
+  --shadow-lift: 0 2px 4px var(--shadow-tint), 0 12px 28px -8px var(--shadow-tint);
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @layer base {
@@ -84,43 +94,56 @@
     height: 100%;
   }
   body {
-    background: var(--ground);
+    background: var(--shell);
     color: var(--ink);
     font-family: var(--font-sans);
-    font-size: 15px;
+    font-size: 14px;
     line-height: 1.45;
     -webkit-font-smoothing: antialiased;
   }
   h1,
   h2,
   h3 {
-    font-family: var(--font-display);
     font-weight: 600;
-    line-height: 1.15;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
     text-wrap: balance;
   }
   button:not(:disabled),
-  select {
+  [role="combobox"],
+  summary {
     cursor: pointer;
   }
   :focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--tide);
     outline-offset: 2px;
   }
-  .on-counter :focus-visible {
-    outline-color: var(--counter-ink);
+  .on-shell :focus-visible {
+    outline-color: var(--shell-ink);
+  }
+  .desk-sheet :focus-visible {
+    outline-color: var(--tide);
+  }
+  a,
+  button,
+  label {
+    touch-action: manipulation;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
   }
 }
 
-/* A slip arriving on the counter, a message arriving in a chat. */
+/* Something new: a message, a step, a slip. */
 @keyframes arrive {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
 }
 .arrive {
-  animation: arrive 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: arrive 260ms var(--ease-out-soft) backwards;
 }
 @keyframes typing {
   50% {
@@ -130,9 +153,19 @@
 .typing-dot {
   animation: typing 1s infinite;
 }
+@keyframes loading {
+  50% {
+    opacity: 0.45;
+  }
+}
+.loading {
+  animation: loading 1.4s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
-  .arrive,
-  .typing-dot {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

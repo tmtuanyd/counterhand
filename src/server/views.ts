@@ -30,6 +30,7 @@ export interface ChatRow {
   stage: Stage;
   value: number | null;
   product: string | null;
+  sku: string | null;
   isUnread: boolean;
   isAnswering: boolean;
   /** An order the assistant drafted. A person has to confirm it. */
@@ -75,7 +76,7 @@ export interface OpenChat extends ChatRow {
 export interface PhoneView {
   scriptId: string;
   conversationId: string | null;
-  post: { caption: string; product: string; price: number } | null;
+  post: { caption: string; product: string; sku: string; price: number } | null;
   comment: { body: string; publicReply: string | null } | null;
   messages: Pick<MessageView, "id" | "author" | "body" | "createdAt" | "personName" | "kind">[];
   isTyping: boolean;
@@ -133,6 +134,7 @@ async function loadChats(workspaceId: string, chatId?: string): Promise<ChatRow[
     stage: chat.stage,
     value: chat.value,
     product,
+    sku: chat.interestSku,
     isUnread: chat.isUnread,
     isAnswering: chat.handler === "ai" && chat.runLeaseUntil !== null && chat.runLeaseUntil > new Date(),
     hasDraftOrder: orderStatus === "draft",
@@ -219,7 +221,7 @@ async function loadPhone(workspaceId: string, scriptId: string): Promise<PhoneVi
       .from(comments)
       .where(and(eq(comments.workspaceId, workspaceId), eq(comments.authorExternalId, customer.externalId))),
     db()
-      .select({ caption: posts.caption, product: products.name, price: products.price })
+      .select({ caption: posts.caption, product: products.name, sku: products.sku, price: products.price })
       .from(posts)
       .innerJoin(products, and(eq(products.workspaceId, posts.workspaceId), eq(products.sku, posts.sku)))
       .where(and(eq(posts.workspaceId, workspaceId), eq(posts.sku, script.comment?.sku ?? ""))),

@@ -5,6 +5,8 @@ const config: NextConfig = {
   ...(process.env.BUILD_STANDALONE ? { output: "standalone" as const } : {}),
   poweredByHeader: false,
   agentRules: false,
+  // Its button would lie on the account menu. Errors still open their own window.
+  devIndicators: false,
 };
 
 export default config;

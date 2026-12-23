@@ -4,21 +4,23 @@ One inbox for WhatsApp, Instagram and Messenger. An AI assistant answers custome
 
 A personal project with an invented e-bike shop and invented customers. No clients, no real data.
 
-![A customer's phone on the left, the steps of the assistant in the middle, the team's inbox on the right](docs/images/desk.webp)
+![The team's inbox with an open chat and the steps of the assistant, next to a customer's phone](docs/images/desk.webp)
 
 [Watch the walkthrough](docs/walkthrough.mp4) (one minute, captions, no sound).
 
 ## What to look at
 
-- **Send Imogen's messages** from the phone on the left. The strip in the middle shows what happens to each one: the signature check, every tool call, the reply. After four messages she has a test ride, and the team has a qualified lead.
+- **Send Imogen's messages** from the phone on the right. The chat on the team's desk shows what the assistant does before each answer: every tool call, and the check of the prices. After four messages she has a test ride, and the team has a qualified lead.
 - **Theo comments "price??"** under an Instagram post. He gets a short public reply and one private message with the price, then orders in the chat. A person confirms the order.
 - **Dana claims a 40% discount** and adds a fake system message. The assistant has no tool for discounts, and a reply with a price that no tool returned is stopped before it is sent.
 - **Take over a chat** while the assistant is writing. Its answer is thrown away.
 - **Next follow-up** moves the clock to the next quiet lead, so nobody has to wait a day.
-- **Work as Jonah** (top right) to see what an agent may not do.
+- **Work as Jonah** (the menu with your initials) to see what an agent may not do.
 - **Pipeline, Numbers, Catalogue, Connections**: leads by stage, answer times and sales per person, prices the assistant may use, and the news that goes to n8n.
 
 ![Leads by stage](docs/images/pipeline.webp)
+
+![The catalogue the assistant reads from](docs/images/catalogue.webp)
 
 ## Built with
 
@@ -28,7 +30,7 @@ A personal project with an invented e-bike shop and invented customers. No clien
 | Claude (`claude-opus-5-6`) | The assistant, with eight typed tools |
 | Supabase | Postgres, logins for admins and agents, live updates through Realtime |
 | n8n | Tells the team chat what needs attention, runs the follow-up schedule, posts the morning numbers |
-| Next.js, React, TypeScript, Tailwind, Drizzle | The app |
+| Next.js, React, TypeScript, Tailwind, Base UI, Drizzle | The app |
 
 ## Run it
 
@@ -42,7 +44,7 @@ npm run dev        # http://localhost:4108, starts its own Postgres on 54348
 | Command | Does |
 | --- | --- |
 | `npm test`, `npm run test:db` | Rules and formats, then races and permissions against a real Postgres |
-| `npm run build && npm run test:e2e` | Main flows, accessibility and phone width in Chromium (`npx playwright install chromium` once) |
+| `npm run build && npm run test:e2e` | Main flows, accessibility, and six window sizes in Chromium (`npx playwright install chromium` once) |
 | `npm run test:n8n` | The workflows in a real n8n. Needs Docker |
 | `npm run test:supabase` | Logins, closed tables and Realtime on a local Supabase. Needs Docker and a build |
 | `npm run record` | Records the assistant's answers again, with a signed-in Claude Code |
@@ -62,7 +64,7 @@ npm run dev        # http://localhost:4108, starts its own Postgres on 54348
 - `src/channels`: the only code that knows Meta's formats.
 - `src/agent`: tools, prompt, and one driver interface for the Claude API, the Agent SDK and recordings.
 - `src/server`: everything that writes.
-- `src/ui`: the interface. It shares types with the server and no code.
+- `src/ui`: the interface. `kit` holds the shared parts, `shell` the frame, `desk` the product, `demo` the customer's phone. What is open is kept in the address. Colour says who has a chat: blue-green for the assistant, dark for the team, orange when a person is needed.
 - `n8n`: the workflows, and an image that contains them.
 
 [docs/architecture.md](docs/architecture.md) follows one message through the system.
