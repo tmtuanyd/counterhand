@@ -50,6 +50,7 @@ const inspected = z.object({
     is_valid: z.boolean(),
     /** 0 means never. */
     expires_at: z.number().optional(),
+    scopes: z.array(z.string()).default([]),
     granular_scopes: z.array(z.object({ scope: z.string(), target_ids: z.array(z.string()).optional() })).default([]),
   }),
 });
@@ -68,6 +69,18 @@ export async function makeLasting(app: MetaApp, token: string): Promise<string> 
 }
 
 const SCOPES: Record<LoginKind, string> = { whatsapp: "whatsapp_business_management", page: "pages_messaging" };
+/** Without these there is nothing to list or nothing to send. Others may be missing, for a shop without Instagram. */
+const NEEDED: Record<LoginKind, string[]> = {
+  whatsapp: ["whatsapp_business_management", "whatsapp_business_messaging"],
+  page: ["pages_show_list", "pages_manage_metadata", "pages_messaging"],
+};
+
+/** Permissions the person switched off, or that the app's configuration does not ask for. */
+export async function findMissing(app: MetaApp, kind: LoginKind, token: string): Promise<string[]> {
+  const { scopes } = await inspect(app, token);
+  return NEEDED[kind].filter((scope) => !scopes.includes(scope));
+}
+
 const list = <Item extends z.ZodType>(item: Item) => z.object({ data: z.array(item) });
 const numbers = list(z.object({ id: z.string(), display_phone_number: z.string(), verified_name: z.string().optional() }));
 const page = z.object({ id: z.string(), name: z.string() });

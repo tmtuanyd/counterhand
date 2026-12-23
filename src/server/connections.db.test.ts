@@ -140,7 +140,7 @@ describe("a shop's own Meta app", () => {
 
 describe("signing in with Facebook", () => {
   const ORIGIN = "https://desk.example.com";
-  const debug = (scope: string, ids: string[], more = {}) => ({ body: { data: { app_id: "9001", is_valid: true, expires_at: 0, granular_scopes: [{ scope, target_ids: ids }], ...more } } });
+  const debug = (scope: string, ids: string[], more = {}) => ({ body: { data: { app_id: "9001", is_valid: true, expires_at: 0, scopes: ["whatsapp_business_management", "whatsapp_business_messaging", "pages_show_list", "pages_manage_metadata", "pages_messaging"], granular_scopes: [{ scope, target_ids: ids }], ...more } } });
   const LOGIN = {
     ...META,
     "/oauth/access_token": { body: { access_token: "token-of-the-shop" } },
@@ -209,6 +209,13 @@ describe("signing in with Facebook", () => {
     expect(calls).toEqual([]);
     expect(() => startLogin({ ...owner, role: "agent" }, "whatsapp", ORIGIN)).toThrow("Only an admin");
     expect(() => startLogin({ ...owner, isDemo: true }, "whatsapp", ORIGIN)).toThrow("Only an admin");
+  });
+
+  it("names the permissions that are missing, and tells them from a missing page", async () => {
+    answerWith({ ...LOGIN, "/debug_token": debug("pages_messaging", [], { scopes: ["pages_show_list"] }) });
+    expect(readTicket(owner, (await signIn("page")) ?? "")).toMatchObject({ type: "failed", reason: expect.stringContaining("pages_manage_metadata, pages_messaging") });
+    answerWith({ ...LOGIN, "/debug_token": debug("pages_messaging", []), "/me/accounts": { body: { data: [] } } });
+    expect(readTicket(owner, (await signIn("page")) ?? "")).toMatchObject({ type: "failed", reason: expect.stringContaining("no page came with them") });
   });
 
   it("refuses a token made for another app, and says when nothing was shared", async () => {
