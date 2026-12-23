@@ -3,6 +3,7 @@ import { describeStep } from "@/agent/describe";
 import type { RunStep } from "@/agent/types";
 import type { RunView } from "@/server/views";
 import { AssistantAvatar } from "../kit/Avatar";
+import { useShop } from "../ShopContext";
 
 const ICONS: Record<string, LucideIcon> = {
   search_products: Search,
@@ -67,7 +68,7 @@ function summaryOf({ steps, outcome }: RunView, isRunning: boolean): string {
 }
 
 function Step({ step, isLast }: { step: RunStep; isLast: boolean }) {
-  const { title, detail } = describeStep(step);
+  const { title, detail } = describeStep(step, useShop().shop.currency);
   const isRefused = step.outcome === "refused";
   const Icon = isRefused ? ShieldX : (ICONS[step.tool] ?? Wrench);
   const needsTeam = isRefused || step.tool === "hand_over";

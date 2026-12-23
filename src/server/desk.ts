@@ -1,13 +1,13 @@
 import "server-only";
-import { and, eq, gt, gte, sql } from "drizzle-orm";
+import { and, eq, gt, gte, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { followUpText } from "@/domain/follow-up";
+import { followUp } from "@/domain/follow-up";
 import { canChangeSettings, canWorkOn } from "@/domain/permissions";
 import { CHANNELS, ROLES, STAGES } from "@/domain/types";
 import { canSend } from "@/domain/window";
-import { FOLLOW_UP_TEMPLATE } from "@/seed/shop";
 import { respond } from "./assistant";
 import { announce } from "./automation";
+import { catalogueActions, changeCatalogue, isCatalogueAction } from "./catalogue";
 import { db, type Transaction } from "./db/client";
 import { accounts, activity, commentRules, contacts, conversations, orders, people, products } from "./db/schema";
 import { AppError } from "./errors";
@@ -15,7 +15,7 @@ import { lockConversation, replan, sendMessage, type Conversation } from "./send
 import type { Member } from "./session";
 import { deleteUser, inviteUser, renewLink } from "./supabase";
 import { SWITCHED_OFF } from "./webhooks";
-import { shopNow, touch } from "./workspace";
+import { readShop, shopNow, touch } from "./workspace";
 
 const chat = { conversationId: z.uuid() };
 
@@ -30,7 +30,7 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("confirm_order"), ...chat }),
   z.object({ type: z.literal("mark_read"), ...chat }),
   z.object({ type: z.literal("set_ai"), channel: z.enum(CHANNELS), isEnabled: z.boolean() }),
-  z.object({ type: z.literal("set_price"), sku: z.string(), price: z.number().int().positive().max(100_000) }),
+  ...catalogueActions,
   z.object({ type: z.literal("set_comment_rule"), keywords: z.array(z.string().trim().min(1).max(40)).min(1).max(20), isEnabled: z.boolean() }),
   z.object({ type: z.literal("add_person"), name: z.string().trim().min(1).max(60), email: z.email(), role: z.enum(ROLES) }),
   z.object({ type: z.literal("new_link"), personId: z.uuid() }),
@@ -68,6 +68,10 @@ export async function act(member: Member, action: DeskAction): Promise<ActionRes
       return {};
     default:
       if (!canChangeSettings(member)) throw new AppError("not_allowed", "Only an admin can change this.");
+      if (isCatalogueAction(action)) {
+        await changeCatalogue(member.workspaceId, action);
+        return {};
+      }
       return changeSettings(member, action);
   }
 }
@@ -155,8 +159,8 @@ async function sendTemplate(member: Member, action: Action<"send_template">): Pr
     await claim(tx, member, conversation, now);
     return row;
   });
-  const parameters = [customer.split(" ")[0] ?? customer, product ?? "bikes"];
-  return send(member, { conversationId: action.conversationId, body: followUpText("template", customer, product), kind: "template", template: { name: FOLLOW_UP_TEMPLATE, parameters } });
+  const { profile } = await readShop(db(), member.workspaceId);
+  return send(member, { conversationId: action.conversationId, kind: "template", ...followUp("template", profile, customer, product) });
 }
 
 async function send(member: Member, message: { conversationId: string; body: string; kind?: "template"; template?: { name: string; parameters: string[] } }): Promise<ActionResult> {
@@ -192,7 +196,7 @@ async function confirmOrder(member: Member, action: Action<"confirm_order">): Pr
     const [product] = await tx
       .update(products)
       .set({ stock: sql`${products.stock} - ${order.quantity}` })
-      .where(and(eq(products.workspaceId, member.workspaceId), eq(products.sku, order.sku), gte(products.stock, order.quantity)))
+      .where(and(eq(products.workspaceId, member.workspaceId), eq(products.sku, order.sku), or(isNull(products.stock), gte(products.stock, order.quantity))))
       .returning();
     if (!product) throw new AppError("conflict", "The stock no longer covers this order.");
     await tx.update(conversations).set({ value: order.total }).where(eq(conversations.id, conversation.id));
@@ -202,7 +206,7 @@ async function confirmOrder(member: Member, action: Action<"confirm_order">): Pr
   return {};
 }
 
-type Setting = Action<"set_ai" | "set_price" | "set_comment_rule" | "add_person" | "new_link">;
+type Setting = Action<"set_ai" | "set_comment_rule" | "add_person" | "new_link">;
 
 async function changeSettings(member: Member, action: Setting): Promise<ActionResult> {
   const { workspaceId } = member;
@@ -210,15 +214,6 @@ async function changeSettings(member: Member, action: Setting): Promise<ActionRe
     case "set_ai":
       await setAi(workspaceId, action);
       break;
-    case "set_price": {
-      const changed = await db()
-        .update(products)
-        .set({ price: action.price })
-        .where(and(eq(products.workspaceId, workspaceId), eq(products.sku, action.sku)))
-        .returning();
-      if (changed.length === 0) throw new AppError("not_found", "This bike is not in the catalogue.");
-      break;
-    }
     case "set_comment_rule":
       await db().update(commentRules).set({ keywords: action.keywords, isEnabled: action.isEnabled }).where(eq(commentRules.workspaceId, workspaceId));
       break;

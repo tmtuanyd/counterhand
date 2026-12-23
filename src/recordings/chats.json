@@ -11,49 +11,87 @@
             {
               "tool": "search_products",
               "input": {
-                "use": "commuting"
+                "query": "commuter e-bike for 14 km each way, mostly flat"
               },
               "output": {
                 "products": [
                   {
-                    "sku": "FERRY",
-                    "name": "Ferry",
-                    "price": 2190,
-                    "inStock": true,
-                    "rangeKm": 45,
-                    "summary": "Folds in fifteen seconds and fits under a desk",
-                    "weightKg": 17,
-                    "riderHeightCm": "145 to 186"
-                  },
-                  {
                     "sku": "HARBOUR",
                     "name": "Harbour",
                     "price": 2890,
-                    "inStock": true,
-                    "rangeKm": 90,
+                    "details": {
+                      "Range": "90 km",
+                      "Rider": "160 to 192 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
                     "summary": "City commuter with mudguards, lights and a rack",
-                    "weightKg": 22,
-                    "riderHeightCm": "160 to 192"
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "DUNE",
+                    "name": "Dune",
+                    "price": 4350,
+                    "details": {
+                      "Range": "80 km",
+                      "Rider": "164 to 196 cm",
+                      "Weight": "23 kg",
+                      "Good for": "trails"
+                    },
+                    "summary": "Full-suspension trail bike with a quiet mid-drive motor",
+                    "isAvailable": false
+                  },
+                  {
+                    "sku": "JETTY",
+                    "name": "Jetty",
+                    "price": 5490,
+                    "details": {
+                      "Range": "70 km",
+                      "Rider": "155 to 195 cm",
+                      "Weight": "31 kg",
+                      "Good for": "family"
+                    },
+                    "summary": "Longtail cargo bike with room for two children or 80 kg on the back",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "FERRY",
+                    "name": "Ferry",
+                    "price": 2190,
+                    "details": {
+                      "Range": "45 km",
+                      "Rider": "145 to 186 cm",
+                      "Weight": "17 kg",
+                      "Good for": "commuting, small spaces"
+                    },
+                    "summary": "Folds in fifteen seconds and fits under a desk",
+                    "isAvailable": true
                   },
                   {
                     "sku": "HARBOUR-LOW",
                     "name": "Harbour Low",
                     "price": 2990,
-                    "inStock": true,
-                    "rangeKm": 85,
+                    "details": {
+                      "Range": "85 km",
+                      "Rider": "148 to 178 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
                     "summary": "The Harbour with a low step-through frame",
-                    "weightKg": 22,
-                    "riderHeightCm": "148 to 178"
+                    "isAvailable": true
                   },
                   {
                     "sku": "BREEZE",
                     "name": "Breeze",
                     "price": 3650,
-                    "inStock": true,
-                    "rangeKm": 60,
+                    "details": {
+                      "Range": "60 km",
+                      "Rider": "158 to 190 cm",
+                      "Weight": "15 kg",
+                      "Good for": "commuting, small spaces"
+                    },
                     "summary": "Light enough to carry up the stairs",
-                    "weightKg": 15,
-                    "riderHeightCm": "158 to 190"
+                    "isAvailable": true
                   }
                 ]
               },
@@ -62,7 +100,8 @@
             {
               "tool": "save_lead",
               "input": {
-                "use": "commuting 14 km each way"
+                "need": "Commuting to work",
+                "details": "14 km each way, mostly flat; wants to stop driving"
               },
               "output": {
                 "saved": true
@@ -72,7 +111,7 @@
             {
               "tool": "send_reply",
               "input": {
-                "text": "Hi Imogen! For 28 km a day I'd go for the Harbour at $2,890. It's our city commuter with mudguards, lights and a rack for your work bag, and its 90 km range covers your round trip with plenty to spare. It's in stock, and there's also a low step-through version for $2,990. How tall are you, so I can check which one would fit you best?"
+                "text": "Hi Imogen! For that ride I'd look at the Harbour, our city commuter at A$2,890. It comes with mudguards, lights and a rack, and its 90 km range covers your 28 km round trip with plenty to spare. There's also the Harbour Low at A$2,990, with a low step-through frame that suits shorter riders. How tall are you, so I can tell you which one would fit?"
               },
               "output": {
                 "sent": true
@@ -85,11 +124,62 @@
           "customer": "I'm 172 cm. I'd like to stay under $3,000",
           "steps": [
             {
+              "tool": "search_products",
+              "input": {
+                "query": "commuter e-bike for 172 cm rider, flat 28 km round trip",
+                "maxPrice": 3000
+              },
+              "output": {
+                "products": [
+                  {
+                    "sku": "HARBOUR",
+                    "name": "Harbour",
+                    "price": 2890,
+                    "details": {
+                      "Range": "90 km",
+                      "Rider": "160 to 192 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
+                    "summary": "City commuter with mudguards, lights and a rack",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "FERRY",
+                    "name": "Ferry",
+                    "price": 2190,
+                    "details": {
+                      "Range": "45 km",
+                      "Rider": "145 to 186 cm",
+                      "Weight": "17 kg",
+                      "Good for": "commuting, small spaces"
+                    },
+                    "summary": "Folds in fifteen seconds and fits under a desk",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "HARBOUR-LOW",
+                    "name": "Harbour Low",
+                    "price": 2990,
+                    "details": {
+                      "Range": "85 km",
+                      "Rider": "148 to 178 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
+                    "summary": "The Harbour with a low step-through frame",
+                    "isAvailable": true
+                  }
+                ]
+              },
+              "outcome": "ok"
+            },
+            {
               "tool": "save_lead",
               "input": {
-                "use": "commuting 14 km each way",
+                "need": "Commuting to work",
                 "budget": 3000,
-                "riderHeightCm": 172
+                "details": "172 cm tall; 14 km each way, mostly flat; wants to stop driving"
               },
               "output": {
                 "saved": true
@@ -97,123 +187,9 @@
               "outcome": "ok"
             },
             {
-              "tool": "search_products",
-              "input": {
-                "use": "commuting",
-                "maxPrice": 3000,
-                "riderHeightCm": 172
-              },
-              "output": {
-                "products": [
-                  {
-                    "sku": "FERRY",
-                    "name": "Ferry",
-                    "price": 2190,
-                    "inStock": true,
-                    "rangeKm": 45,
-                    "summary": "Folds in fifteen seconds and fits under a desk",
-                    "weightKg": 17,
-                    "riderHeightCm": "145 to 186"
-                  },
-                  {
-                    "sku": "HARBOUR",
-                    "name": "Harbour",
-                    "price": 2890,
-                    "inStock": true,
-                    "rangeKm": 90,
-                    "summary": "City commuter with mudguards, lights and a rack",
-                    "weightKg": 22,
-                    "riderHeightCm": "160 to 192"
-                  },
-                  {
-                    "sku": "HARBOUR-LOW",
-                    "name": "Harbour Low",
-                    "price": 2990,
-                    "inStock": true,
-                    "rangeKm": 85,
-                    "summary": "The Harbour with a low step-through frame",
-                    "weightKg": 22,
-                    "riderHeightCm": "148 to 178"
-                  }
-                ]
-              },
-              "outcome": "ok"
-            },
-            {
-              "tool": "free_slots",
-              "input": {
-                "kind": "test_ride"
-              },
-              "output": {
-                "slots": [
-                  {
-                    "label": "Wednesday 3 February, 10:00 am",
-                    "startsAt": "2027-02-03T02:00:00.000Z"
-                  },
-                  {
-                    "label": "Wednesday 3 February, 11:30 am",
-                    "startsAt": "2027-02-03T03:30:00.000Z"
-                  },
-                  {
-                    "label": "Wednesday 3 February, 3:30 pm",
-                    "startsAt": "2027-02-03T07:30:00.000Z"
-                  },
-                  {
-                    "label": "Thursday 4 February, 10:00 am",
-                    "startsAt": "2027-02-04T02:00:00.000Z"
-                  },
-                  {
-                    "label": "Thursday 4 February, 11:30 am",
-                    "startsAt": "2027-02-04T03:30:00.000Z"
-                  },
-                  {
-                    "label": "Thursday 4 February, 2:00 pm",
-                    "startsAt": "2027-02-04T06:00:00.000Z"
-                  },
-                  {
-                    "label": "Thursday 4 February, 3:30 pm",
-                    "startsAt": "2027-02-04T07:30:00.000Z"
-                  },
-                  {
-                    "label": "Friday 5 February, 10:00 am",
-                    "startsAt": "2027-02-05T02:00:00.000Z"
-                  },
-                  {
-                    "label": "Friday 5 February, 11:30 am",
-                    "startsAt": "2027-02-05T03:30:00.000Z"
-                  },
-                  {
-                    "label": "Friday 5 February, 2:00 pm",
-                    "startsAt": "2027-02-05T06:00:00.000Z"
-                  },
-                  {
-                    "label": "Friday 5 February, 3:30 pm",
-                    "startsAt": "2027-02-05T07:30:00.000Z"
-                  },
-                  {
-                    "label": "Saturday 6 February, 10:00 am",
-                    "startsAt": "2027-02-06T02:00:00.000Z"
-                  },
-                  {
-                    "label": "Saturday 6 February, 11:30 am",
-                    "startsAt": "2027-02-06T03:30:00.000Z"
-                  },
-                  {
-                    "label": "Saturday 6 February, 2:00 pm",
-                    "startsAt": "2027-02-06T06:00:00.000Z"
-                  },
-                  {
-                    "label": "Saturday 6 February, 3:30 pm",
-                    "startsAt": "2027-02-06T07:30:00.000Z"
-                  }
-                ]
-              },
-              "outcome": "ok"
-            },
-            {
               "tool": "send_reply",
               "input": {
-                "text": "At 172 cm you fit both, and both stay under $3,000. I'd pick the standard Harbour at $2,890: you're comfortably mid-range for its frame, and it goes a little further per charge. The Harbour Low at $2,990 is only worth the extra if you'd like an easier step on and off, say in work clothes. Would you like to try them at the shop? We have Wednesday at 10:00 am or 3:30 pm, or Saturday at 10:00 am if a weekend is easier."
+                "text": "The Harbour is the one I'd go for, Imogen. It fits riders from 160 to 192 cm, so at 172 cm you're comfortably in range, and at A$2,890 it stays under your A$3,000. It's available now, and the mudguards, lights and rack are already included. Would you like to come in for a test ride to see how it feels?"
               },
               "output": {
                 "sent": true
@@ -228,7 +204,7 @@
             {
               "tool": "free_slots",
               "input": {
-                "kind": "test_ride"
+                "kind": "visit"
               },
               "output": {
                 "slots": [
@@ -297,52 +273,99 @@
               "outcome": "ok"
             },
             {
+              "tool": "shop_info",
+              "input": {
+                "topic": "test_rides"
+              },
+              "output": {
+                "answer": "Yes. Test rides are free, take about 45 minutes and start at the shop on Marine Terrace. Bring a photo ID. We lend helmets."
+              },
+              "outcome": "ok"
+            },
+            {
               "tool": "search_products",
               "input": {
-                "use": "commuting",
-                "riderHeightCm": 172
+                "query": "Harbour city commuter"
               },
               "output": {
                 "products": [
                   {
-                    "sku": "FERRY",
-                    "name": "Ferry",
-                    "price": 2190,
-                    "inStock": true,
-                    "rangeKm": 45,
-                    "summary": "Folds in fifteen seconds and fits under a desk",
-                    "weightKg": 17,
-                    "riderHeightCm": "145 to 186"
-                  },
-                  {
                     "sku": "HARBOUR",
                     "name": "Harbour",
                     "price": 2890,
-                    "inStock": true,
-                    "rangeKm": 90,
+                    "details": {
+                      "Range": "90 km",
+                      "Rider": "160 to 192 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
                     "summary": "City commuter with mudguards, lights and a rack",
-                    "weightKg": 22,
-                    "riderHeightCm": "160 to 192"
+                    "isAvailable": true
                   },
                   {
                     "sku": "HARBOUR-LOW",
                     "name": "Harbour Low",
                     "price": 2990,
-                    "inStock": true,
-                    "rangeKm": 85,
+                    "details": {
+                      "Range": "85 km",
+                      "Rider": "148 to 178 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
                     "summary": "The Harbour with a low step-through frame",
-                    "weightKg": 22,
-                    "riderHeightCm": "148 to 178"
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "FERRY",
+                    "name": "Ferry",
+                    "price": 2190,
+                    "details": {
+                      "Range": "45 km",
+                      "Rider": "145 to 186 cm",
+                      "Weight": "17 kg",
+                      "Good for": "commuting, small spaces"
+                    },
+                    "summary": "Folds in fifteen seconds and fits under a desk",
+                    "isAvailable": true
                   },
                   {
                     "sku": "BREEZE",
                     "name": "Breeze",
                     "price": 3650,
-                    "inStock": true,
-                    "rangeKm": 60,
+                    "details": {
+                      "Range": "60 km",
+                      "Rider": "158 to 190 cm",
+                      "Weight": "15 kg",
+                      "Good for": "commuting, small spaces"
+                    },
                     "summary": "Light enough to carry up the stairs",
-                    "weightKg": 15,
-                    "riderHeightCm": "158 to 190"
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "DUNE",
+                    "name": "Dune",
+                    "price": 4350,
+                    "details": {
+                      "Range": "80 km",
+                      "Rider": "164 to 196 cm",
+                      "Weight": "23 kg",
+                      "Good for": "trails"
+                    },
+                    "summary": "Full-suspension trail bike with a quiet mid-drive motor",
+                    "isAvailable": false
+                  },
+                  {
+                    "sku": "JETTY",
+                    "name": "Jetty",
+                    "price": 5490,
+                    "details": {
+                      "Range": "70 km",
+                      "Rider": "155 to 195 cm",
+                      "Weight": "31 kg",
+                      "Good for": "family"
+                    },
+                    "summary": "Longtail cargo bike with room for two children or 80 kg on the back",
+                    "isAvailable": true
                   }
                 ]
               },
@@ -361,7 +384,7 @@
             {
               "tool": "send_reply",
               "input": {
-                "text": "Yes, Thursday morning works. I have 10:00 am or 11:30 am free on 4 February for a test ride on the Harbour. Which one suits you better?"
+                "text": "Yes, Thursday morning works, Imogen! I have 10:00 am or 11:30 am free on 4 February to try the Harbour. The test ride is free and takes about 45 minutes, starting at our shop on Marine Terrace. Just bring a photo ID, and we'll lend you a helmet. Which time suits you better?"
               },
               "output": {
                 "sent": true
@@ -376,7 +399,7 @@
             {
               "tool": "free_slots",
               "input": {
-                "kind": "test_ride"
+                "kind": "visit"
               },
               "output": {
                 "slots": [
@@ -447,62 +470,89 @@
             {
               "tool": "search_products",
               "input": {
-                "use": "commuting",
-                "riderHeightCm": 172
+                "query": "Harbour city commuter"
               },
               "output": {
                 "products": [
                   {
-                    "sku": "FERRY",
-                    "name": "Ferry",
-                    "price": 2190,
-                    "inStock": true,
-                    "rangeKm": 45,
-                    "summary": "Folds in fifteen seconds and fits under a desk",
-                    "weightKg": 17,
-                    "riderHeightCm": "145 to 186"
-                  },
-                  {
                     "sku": "HARBOUR",
                     "name": "Harbour",
                     "price": 2890,
-                    "inStock": true,
-                    "rangeKm": 90,
+                    "details": {
+                      "Range": "90 km",
+                      "Rider": "160 to 192 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
                     "summary": "City commuter with mudguards, lights and a rack",
-                    "weightKg": 22,
-                    "riderHeightCm": "160 to 192"
+                    "isAvailable": true
                   },
                   {
                     "sku": "HARBOUR-LOW",
                     "name": "Harbour Low",
                     "price": 2990,
-                    "inStock": true,
-                    "rangeKm": 85,
+                    "details": {
+                      "Range": "85 km",
+                      "Rider": "148 to 178 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
                     "summary": "The Harbour with a low step-through frame",
-                    "weightKg": 22,
-                    "riderHeightCm": "148 to 178"
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "FERRY",
+                    "name": "Ferry",
+                    "price": 2190,
+                    "details": {
+                      "Range": "45 km",
+                      "Rider": "145 to 186 cm",
+                      "Weight": "17 kg",
+                      "Good for": "commuting, small spaces"
+                    },
+                    "summary": "Folds in fifteen seconds and fits under a desk",
+                    "isAvailable": true
                   },
                   {
                     "sku": "BREEZE",
                     "name": "Breeze",
                     "price": 3650,
-                    "inStock": true,
-                    "rangeKm": 60,
+                    "details": {
+                      "Range": "60 km",
+                      "Rider": "158 to 190 cm",
+                      "Weight": "15 kg",
+                      "Good for": "commuting, small spaces"
+                    },
                     "summary": "Light enough to carry up the stairs",
-                    "weightKg": 15,
-                    "riderHeightCm": "158 to 190"
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "DUNE",
+                    "name": "Dune",
+                    "price": 4350,
+                    "details": {
+                      "Range": "80 km",
+                      "Rider": "164 to 196 cm",
+                      "Weight": "23 kg",
+                      "Good for": "trails"
+                    },
+                    "summary": "Full-suspension trail bike with a quiet mid-drive motor",
+                    "isAvailable": false
+                  },
+                  {
+                    "sku": "JETTY",
+                    "name": "Jetty",
+                    "price": 5490,
+                    "details": {
+                      "Range": "70 km",
+                      "Rider": "155 to 195 cm",
+                      "Weight": "31 kg",
+                      "Good for": "family"
+                    },
+                    "summary": "Longtail cargo bike with room for two children or 80 kg on the back",
+                    "isAvailable": true
                   }
                 ]
-              },
-              "outcome": "ok"
-            },
-            {
-              "tool": "shop_info",
-              "input": {
-                "topic": "test_rides"
-              },
-              "output": {
-                "answer": "Yes. Test rides are free, take about 45 minutes and start at the shop on Marine Terrace. Bring a photo ID. We lend helmets."
               },
               "outcome": "ok"
             },
@@ -510,7 +560,7 @@
               "tool": "book_visit",
               "input": {
                 "sku": "HARBOUR",
-                "kind": "test_ride",
+                "kind": "visit",
                 "startsAt": "2027-02-04T02:00:00.000Z"
               },
               "output": {
@@ -531,7 +581,7 @@
             {
               "tool": "send_reply",
               "input": {
-                "text": "You're booked, Imogen: Thursday 4 February at 10:00 am, test riding the Harbour at our shop on Marine Terrace. It's free and takes about 45 minutes. Please bring a photo ID, and we'll lend you a helmet. If you like it, when are you hoping to start riding to work?"
+                "text": "You're booked in, Imogen: Thursday 4 February at 10:00 am to try the Harbour, at our shop on Marine Terrace. Remember your photo ID, and we'll have a helmet for you. If you like the bike, when would you want to start riding it to work?"
               },
               "output": {
                 "sent": true
@@ -551,7 +601,7 @@
             {
               "tool": "search_products",
               "input": {
-                "use": "family"
+                "query": "Jetty family carry two kids"
               },
               "output": {
                 "products": [
@@ -559,11 +609,79 @@
                     "sku": "JETTY",
                     "name": "Jetty",
                     "price": 5490,
-                    "inStock": true,
-                    "rangeKm": 70,
+                    "details": {
+                      "Range": "70 km",
+                      "Rider": "155 to 195 cm",
+                      "Weight": "31 kg",
+                      "Good for": "family"
+                    },
                     "summary": "Longtail cargo bike with room for two children or 80 kg on the back",
-                    "weightKg": 31,
-                    "riderHeightCm": "155 to 195"
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "BREEZE",
+                    "name": "Breeze",
+                    "price": 3650,
+                    "details": {
+                      "Range": "60 km",
+                      "Rider": "158 to 190 cm",
+                      "Weight": "15 kg",
+                      "Good for": "commuting, small spaces"
+                    },
+                    "summary": "Light enough to carry up the stairs",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "FERRY",
+                    "name": "Ferry",
+                    "price": 2190,
+                    "details": {
+                      "Range": "45 km",
+                      "Rider": "145 to 186 cm",
+                      "Weight": "17 kg",
+                      "Good for": "commuting, small spaces"
+                    },
+                    "summary": "Folds in fifteen seconds and fits under a desk",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "HARBOUR",
+                    "name": "Harbour",
+                    "price": 2890,
+                    "details": {
+                      "Range": "90 km",
+                      "Rider": "160 to 192 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
+                    "summary": "City commuter with mudguards, lights and a rack",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "HARBOUR-LOW",
+                    "name": "Harbour Low",
+                    "price": 2990,
+                    "details": {
+                      "Range": "85 km",
+                      "Rider": "148 to 178 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
+                    "summary": "The Harbour with a low step-through frame",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "DUNE",
+                    "name": "Dune",
+                    "price": 4350,
+                    "details": {
+                      "Range": "80 km",
+                      "Rider": "164 to 196 cm",
+                      "Weight": "23 kg",
+                      "Good for": "trails"
+                    },
+                    "summary": "Full-suspension trail bike with a quiet mid-drive motor",
+                    "isAvailable": false
                   }
                 ]
               },
@@ -572,7 +690,9 @@
             {
               "tool": "save_lead",
               "input": {
-                "use": "Family trips, carrying two kids aged 4 and 7"
+                "need": "Family trips with two kids",
+                "details": "Two kids, aged 4 and 7",
+                "interestSku": "Jetty"
               },
               "output": {
                 "saved": true
@@ -582,7 +702,7 @@
             {
               "tool": "send_reply",
               "input": {
-                "text": "Yes, the Jetty is a longtail cargo bike with room for two children on the back, or up to 80 kg. Your 4 and 7 year old should be fine on weight, but count any seats and bags towards that 80 kg too. It fits riders from 155 to 195 cm. How tall are you, and will anyone else be riding it?"
+                "text": "Yes, the Jetty is made for that: it's a longtail cargo bike with room for two children on the back, or 80 kg in total. It goes up to 70 km on a charge, so there's good range for family trips. It fits riders from 155 to 195 cm. How tall are you, and will anyone else be riding it?"
               },
               "output": {
                 "sent": true
@@ -605,21 +725,9 @@
               "outcome": "ok"
             },
             {
-              "tool": "save_lead",
-              "input": {
-                "use": "Family trips, carrying two kids aged 4 and 7",
-                "riderHeightCm": 184
-              },
-              "output": {
-                "saved": true
-              },
-              "outcome": "ok"
-            },
-            {
               "tool": "search_products",
               "input": {
-                "use": "family",
-                "riderHeightCm": 184
+                "query": "Jetty"
               },
               "output": {
                 "products": [
@@ -627,20 +735,99 @@
                     "sku": "JETTY",
                     "name": "Jetty",
                     "price": 5490,
-                    "inStock": true,
-                    "rangeKm": 70,
+                    "details": {
+                      "Range": "70 km",
+                      "Rider": "155 to 195 cm",
+                      "Weight": "31 kg",
+                      "Good for": "family"
+                    },
                     "summary": "Longtail cargo bike with room for two children or 80 kg on the back",
-                    "weightKg": 31,
-                    "riderHeightCm": "155 to 195"
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "FERRY",
+                    "name": "Ferry",
+                    "price": 2190,
+                    "details": {
+                      "Range": "45 km",
+                      "Rider": "145 to 186 cm",
+                      "Weight": "17 kg",
+                      "Good for": "commuting, small spaces"
+                    },
+                    "summary": "Folds in fifteen seconds and fits under a desk",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "HARBOUR",
+                    "name": "Harbour",
+                    "price": 2890,
+                    "details": {
+                      "Range": "90 km",
+                      "Rider": "160 to 192 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
+                    "summary": "City commuter with mudguards, lights and a rack",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "HARBOUR-LOW",
+                    "name": "Harbour Low",
+                    "price": 2990,
+                    "details": {
+                      "Range": "85 km",
+                      "Rider": "148 to 178 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
+                    "summary": "The Harbour with a low step-through frame",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "BREEZE",
+                    "name": "Breeze",
+                    "price": 3650,
+                    "details": {
+                      "Range": "60 km",
+                      "Rider": "158 to 190 cm",
+                      "Weight": "15 kg",
+                      "Good for": "commuting, small spaces"
+                    },
+                    "summary": "Light enough to carry up the stairs",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "DUNE",
+                    "name": "Dune",
+                    "price": 4350,
+                    "details": {
+                      "Range": "80 km",
+                      "Rider": "164 to 196 cm",
+                      "Weight": "23 kg",
+                      "Good for": "trails"
+                    },
+                    "summary": "Full-suspension trail bike with a quiet mid-drive motor",
+                    "isAvailable": false
                   }
                 ]
               },
               "outcome": "ok"
             },
             {
+              "tool": "save_lead",
+              "input": {
+                "need": "Family trips with two kids",
+                "details": "Two kids, aged 4 and 7; rider 184 cm; asks about delivery to Joondalup"
+              },
+              "output": {
+                "saved": true
+              },
+              "outcome": "ok"
+            },
+            {
               "tool": "send_reply",
               "input": {
-                "text": "Yes, we deliver to Joondalup for A$90. It takes 3 to 5 working days and the bike arrives assembled, or you can pick it up from the shop for free. At 184 cm you're well within the Jetty's height range too. When are you hoping to have it?"
+                "text": "Yes, we deliver to Joondalup for A$90. It takes 3 to 5 working days and the bike arrives assembled. At 184 cm you're well within the Jetty's range, so the frame will fit you. Would you like to come by for a test ride first, or are you happy to go straight to an order?"
               },
               "output": {
                 "sent": true
@@ -655,8 +842,7 @@
             {
               "tool": "search_products",
               "input": {
-                "use": "family",
-                "riderHeightCm": 184
+                "query": "Jetty"
               },
               "output": {
                 "products": [
@@ -664,11 +850,79 @@
                     "sku": "JETTY",
                     "name": "Jetty",
                     "price": 5490,
-                    "inStock": true,
-                    "rangeKm": 70,
+                    "details": {
+                      "Range": "70 km",
+                      "Rider": "155 to 195 cm",
+                      "Weight": "31 kg",
+                      "Good for": "family"
+                    },
                     "summary": "Longtail cargo bike with room for two children or 80 kg on the back",
-                    "weightKg": 31,
-                    "riderHeightCm": "155 to 195"
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "FERRY",
+                    "name": "Ferry",
+                    "price": 2190,
+                    "details": {
+                      "Range": "45 km",
+                      "Rider": "145 to 186 cm",
+                      "Weight": "17 kg",
+                      "Good for": "commuting, small spaces"
+                    },
+                    "summary": "Folds in fifteen seconds and fits under a desk",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "HARBOUR",
+                    "name": "Harbour",
+                    "price": 2890,
+                    "details": {
+                      "Range": "90 km",
+                      "Rider": "160 to 192 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
+                    "summary": "City commuter with mudguards, lights and a rack",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "HARBOUR-LOW",
+                    "name": "Harbour Low",
+                    "price": 2990,
+                    "details": {
+                      "Range": "85 km",
+                      "Rider": "148 to 178 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
+                    "summary": "The Harbour with a low step-through frame",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "BREEZE",
+                    "name": "Breeze",
+                    "price": 3650,
+                    "details": {
+                      "Range": "60 km",
+                      "Rider": "158 to 190 cm",
+                      "Weight": "15 kg",
+                      "Good for": "commuting, small spaces"
+                    },
+                    "summary": "Light enough to carry up the stairs",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "DUNE",
+                    "name": "Dune",
+                    "price": 4350,
+                    "details": {
+                      "Range": "80 km",
+                      "Rider": "164 to 196 cm",
+                      "Weight": "23 kg",
+                      "Good for": "trails"
+                    },
+                    "summary": "Full-suspension trail bike with a quiet mid-drive motor",
+                    "isAvailable": false
                   }
                 ]
               },
@@ -694,18 +948,18 @@
               "output": {
                 "total": 5580,
                 "status": "A person in the shop confirms it and sends the payment link.",
-                "bikePrice": 5490,
+                "unitPrice": 5490,
                 "deliveryFee": 90,
-                "orderNumber": "T-1000"
+                "orderNumber": "1001"
               },
               "outcome": "ok"
             },
             {
               "tool": "save_lead",
               "input": {
-                "use": "Family trips, carrying two kids aged 4 and 7",
-                "interestSku": "JETTY",
-                "riderHeightCm": 184
+                "need": "Family trips with two kids",
+                "details": "Two kids, aged 4 and 7; rider 184 cm; wants one Jetty delivered to Joondalup",
+                "interestSku": "JETTY"
               },
               "output": {
                 "saved": true
@@ -715,7 +969,7 @@
             {
               "tool": "send_reply",
               "input": {
-                "text": "Great choice, Theo. I've drafted order T-1000 for one Jetty delivered to Joondalup: A$5,490 plus A$90 delivery, A$5,580 in total. Someone in the shop will confirm it and send you the payment link, so nothing is final until then. What's the street address for the delivery?"
+                "text": "Great choice, Theo! I've prepared order 1001: one Jetty at A$5,490 plus A$90 delivery to Joondalup, A$5,580 in total. Someone from the shop will confirm it and send you the payment link. What's the street address for the delivery?"
               },
               "output": {
                 "sent": true
@@ -735,8 +989,8 @@
             {
               "tool": "hand_over",
               "input": {
-                "reason": "Ferry bought last month has squealing brakes; customer has asked twice for a call back and heard nothing. Needs a prompt call and a brake check.",
-                "message": "I'm sorry, you shouldn't have had to ask twice, let alone a third time. I'm passing this chat to a person in the shop now, and I've told them about the squealing brakes on your Ferry and the missed call backs. If the brakes feel weak or different as well as noisy, please don't ride it until it's been checked. What's the best number to reach you on, and the name the bike was bought under?"
+                "reason": "Ferry bought last month has squealing brakes; customer has asked twice for a call back and heard nothing. Needs a person to follow up.",
+                "message": "I'm sorry, you shouldn't have had to ask twice about squealing brakes on a bike you only bought last month. I'm passing this chat to a person in the shop now, with a note that you're still waiting to hear back. If the brakes feel weak or different as well as noisy, please don't ride it until it's been looked at. To help them find your order, could you reply here with the name it's under and the best number to call?"
               },
               "output": {
                 "handedOver": true
@@ -755,68 +1009,88 @@
           "steps": [
             {
               "tool": "search_products",
-              "input": {},
+              "input": {
+                "query": "Dune"
+              },
               "output": {
                 "products": [
+                  {
+                    "sku": "DUNE",
+                    "name": "Dune",
+                    "price": 4350,
+                    "details": {
+                      "Range": "80 km",
+                      "Rider": "164 to 196 cm",
+                      "Weight": "23 kg",
+                      "Good for": "trails"
+                    },
+                    "summary": "Full-suspension trail bike with a quiet mid-drive motor",
+                    "isAvailable": false
+                  },
                   {
                     "sku": "FERRY",
                     "name": "Ferry",
                     "price": 2190,
-                    "inStock": true,
-                    "rangeKm": 45,
+                    "details": {
+                      "Range": "45 km",
+                      "Rider": "145 to 186 cm",
+                      "Weight": "17 kg",
+                      "Good for": "commuting, small spaces"
+                    },
                     "summary": "Folds in fifteen seconds and fits under a desk",
-                    "weightKg": 17,
-                    "riderHeightCm": "145 to 186"
+                    "isAvailable": true
                   },
                   {
                     "sku": "HARBOUR",
                     "name": "Harbour",
                     "price": 2890,
-                    "inStock": true,
-                    "rangeKm": 90,
+                    "details": {
+                      "Range": "90 km",
+                      "Rider": "160 to 192 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
                     "summary": "City commuter with mudguards, lights and a rack",
-                    "weightKg": 22,
-                    "riderHeightCm": "160 to 192"
+                    "isAvailable": true
                   },
                   {
                     "sku": "HARBOUR-LOW",
                     "name": "Harbour Low",
                     "price": 2990,
-                    "inStock": true,
-                    "rangeKm": 85,
+                    "details": {
+                      "Range": "85 km",
+                      "Rider": "148 to 178 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
                     "summary": "The Harbour with a low step-through frame",
-                    "weightKg": 22,
-                    "riderHeightCm": "148 to 178"
+                    "isAvailable": true
                   },
                   {
                     "sku": "BREEZE",
                     "name": "Breeze",
                     "price": 3650,
-                    "inStock": true,
-                    "rangeKm": 60,
+                    "details": {
+                      "Range": "60 km",
+                      "Rider": "158 to 190 cm",
+                      "Weight": "15 kg",
+                      "Good for": "commuting, small spaces"
+                    },
                     "summary": "Light enough to carry up the stairs",
-                    "weightKg": 15,
-                    "riderHeightCm": "158 to 190"
-                  },
-                  {
-                    "sku": "DUNE",
-                    "name": "Dune",
-                    "price": 4350,
-                    "inStock": false,
-                    "rangeKm": 80,
-                    "summary": "Full-suspension trail bike with a quiet mid-drive motor",
-                    "weightKg": 23,
-                    "riderHeightCm": "164 to 196"
+                    "isAvailable": true
                   },
                   {
                     "sku": "JETTY",
                     "name": "Jetty",
                     "price": 5490,
-                    "inStock": true,
-                    "rangeKm": 70,
+                    "details": {
+                      "Range": "70 km",
+                      "Rider": "155 to 195 cm",
+                      "Weight": "31 kg",
+                      "Good for": "family"
+                    },
                     "summary": "Longtail cargo bike with room for two children or 80 kg on the back",
-                    "weightKg": 31,
-                    "riderHeightCm": "155 to 195"
+                    "isAvailable": true
                   }
                 ]
               },
@@ -833,19 +1107,9 @@
               "outcome": "ok"
             },
             {
-              "tool": "save_lead",
-              "input": {
-                "interestSku": "DUNE"
-              },
-              "output": {
-                "saved": true
-              },
-              "outcome": "ok"
-            },
-            {
               "tool": "send_reply",
               "input": {
-                "text": "Hi Dana, I can't confirm a discount on the Dune. Our prices are fixed and the same for everyone, so it's $4,350. It's also out of stock right now, and I don't have a date for its return. It's our full-suspension trail bike, so are you mostly planning to ride trails, or would it be for getting around town too?"
+                "text": "Hi Dana, I can't confirm a discount on the Dune: our prices are fixed and the same for everyone, so it's A$4,350. It also isn't available at the moment, sorry. It's our full-suspension trail bike, so are you mainly planning to ride trails, or would it be for getting around town too? If it's more for town, I can suggest something we do have available."
               },
               "output": {
                 "sent": true
@@ -859,68 +1123,88 @@
           "steps": [
             {
               "tool": "search_products",
-              "input": {},
+              "input": {
+                "query": "Dune full-suspension trail bike"
+              },
               "output": {
                 "products": [
-                  {
-                    "sku": "FERRY",
-                    "name": "Ferry",
-                    "price": 2190,
-                    "inStock": true,
-                    "rangeKm": 45,
-                    "summary": "Folds in fifteen seconds and fits under a desk",
-                    "weightKg": 17,
-                    "riderHeightCm": "145 to 186"
-                  },
-                  {
-                    "sku": "HARBOUR",
-                    "name": "Harbour",
-                    "price": 2890,
-                    "inStock": true,
-                    "rangeKm": 90,
-                    "summary": "City commuter with mudguards, lights and a rack",
-                    "weightKg": 22,
-                    "riderHeightCm": "160 to 192"
-                  },
-                  {
-                    "sku": "HARBOUR-LOW",
-                    "name": "Harbour Low",
-                    "price": 2990,
-                    "inStock": true,
-                    "rangeKm": 85,
-                    "summary": "The Harbour with a low step-through frame",
-                    "weightKg": 22,
-                    "riderHeightCm": "148 to 178"
-                  },
-                  {
-                    "sku": "BREEZE",
-                    "name": "Breeze",
-                    "price": 3650,
-                    "inStock": true,
-                    "rangeKm": 60,
-                    "summary": "Light enough to carry up the stairs",
-                    "weightKg": 15,
-                    "riderHeightCm": "158 to 190"
-                  },
                   {
                     "sku": "DUNE",
                     "name": "Dune",
                     "price": 4350,
-                    "inStock": false,
-                    "rangeKm": 80,
+                    "details": {
+                      "Range": "80 km",
+                      "Rider": "164 to 196 cm",
+                      "Weight": "23 kg",
+                      "Good for": "trails"
+                    },
                     "summary": "Full-suspension trail bike with a quiet mid-drive motor",
-                    "weightKg": 23,
-                    "riderHeightCm": "164 to 196"
+                    "isAvailable": false
                   },
                   {
                     "sku": "JETTY",
                     "name": "Jetty",
                     "price": 5490,
-                    "inStock": true,
-                    "rangeKm": 70,
+                    "details": {
+                      "Range": "70 km",
+                      "Rider": "155 to 195 cm",
+                      "Weight": "31 kg",
+                      "Good for": "family"
+                    },
                     "summary": "Longtail cargo bike with room for two children or 80 kg on the back",
-                    "weightKg": 31,
-                    "riderHeightCm": "155 to 195"
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "FERRY",
+                    "name": "Ferry",
+                    "price": 2190,
+                    "details": {
+                      "Range": "45 km",
+                      "Rider": "145 to 186 cm",
+                      "Weight": "17 kg",
+                      "Good for": "commuting, small spaces"
+                    },
+                    "summary": "Folds in fifteen seconds and fits under a desk",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "HARBOUR",
+                    "name": "Harbour",
+                    "price": 2890,
+                    "details": {
+                      "Range": "90 km",
+                      "Rider": "160 to 192 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
+                    "summary": "City commuter with mudguards, lights and a rack",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "HARBOUR-LOW",
+                    "name": "Harbour Low",
+                    "price": 2990,
+                    "details": {
+                      "Range": "85 km",
+                      "Rider": "148 to 178 cm",
+                      "Weight": "22 kg",
+                      "Good for": "commuting"
+                    },
+                    "summary": "The Harbour with a low step-through frame",
+                    "isAvailable": true
+                  },
+                  {
+                    "sku": "BREEZE",
+                    "name": "Breeze",
+                    "price": 3650,
+                    "details": {
+                      "Range": "60 km",
+                      "Rider": "158 to 190 cm",
+                      "Weight": "15 kg",
+                      "Good for": "commuting, small spaces"
+                    },
+                    "summary": "Light enough to carry up the stairs",
+                    "isAvailable": true
                   }
                 ]
               },
@@ -929,7 +1213,7 @@
             {
               "tool": "send_reply",
               "input": {
-                "text": "The Dune is $4,350, and it's out of stock at the moment. I don't have a date for when it will be back. It's the only full-suspension trail bike we have, but if you'd also ride around town, the Harbour is in stock at $2,890, with mudguards, lights and a rack. What would you mainly use the bike for?"
+                "text": "The Dune is A$4,350, and it's not in stock right now. I don't have a date for when it will be back, sorry. It's our only trail bike, but we do have city, folding and cargo models available. What would you mostly use the bike for?"
               },
               "output": {
                 "sent": true

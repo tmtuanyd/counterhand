@@ -26,7 +26,7 @@
               "id": "a1f0c5f2-0001-4c1e-9d0a-000000000003",
               "name": "text",
               "type": "string",
-              "value": "={{ ({ person_needed: `${$json.body.customer} needs a person: ${$json.body.reason}`, lead_qualified: `${$json.body.customer} is a qualified lead: ${$json.body.product ?? 'no bike yet'}, budget ${$json.body.budget ?? 'unknown'}`, visit_booked: `${$json.body.customer} booked a ${$json.body.visit === 'call' ? 'call' : 'test ride'}: ${$json.body.when}`, order_drafted: `${$json.body.customer} wants to buy. Please confirm order ${$json.body.orderNumber} for A$${$json.body.total}`, lead_won: `${$json.body.customer} bought: ${$json.body.product}, A$${$json.body.value}` })[$json.body.type] ?? `News of an unknown kind: ${$json.body.type}` }}"
+              "value": "={{ ({ person_needed: `${$json.body.customer} needs a person: ${$json.body.reason}`, lead_qualified: `${$json.body.customer} is a qualified lead: ${$json.body.product ?? 'no product yet'}, budget ${$json.body.budget ?? 'unknown'}`, visit_booked: `${$json.body.customer} booked a ${$json.body.visit === 'call' ? 'call' : 'test ride'}: ${$json.body.when}`, order_drafted: `${$json.body.customer} wants to buy. Please confirm order ${$json.body.orderNumber} for A$${$json.body.total}`, lead_won: `${$json.body.customer} bought: ${$json.body.product}, A$${$json.body.value}` })[$json.body.type] ?? `News of an unknown kind: ${$json.body.type}` }}"
             }
           ]
         },

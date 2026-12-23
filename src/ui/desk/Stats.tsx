@@ -1,6 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { formatMoney } from "@/domain/money";
 import { formatDay, formatDuration } from "@/domain/time";
 import { STAGES, type Channel } from "@/domain/types";
 import type { StatsView } from "@/server/stats";
@@ -10,21 +9,23 @@ import { ChannelGlyph, CHANNELS } from "../kit/Channel";
 import { Page, Panel } from "../kit/Page";
 import { Skeleton } from "../kit/Status";
 import { STAGE_NAMES } from "../names";
+import { useShop } from "../ShopContext";
 import { StageDot } from "./StageDot";
 
 const CHANNEL_IDS = Object.keys(CHANNELS) as Channel[];
 const percent = (part: number, whole: number) => (whole === 0 ? "None yet" : `${Math.round((part / whole) * 100)}%`);
 
-export function Stats({ revision }: { revision: number }) {
+export function Stats({ revision, isDemo }: { revision: number; isDemo: boolean }) {
   const { data, error } = useQuery({ queryKey: ["stats", revision], queryFn: api.stats, placeholderData: keepPreviousData });
   return (
-    <Page title="Numbers" text="The last 14 days. The history before today is made up, today is yours.">
+    <Page title="Numbers" text={isDemo ? "The last 14 days. The history before today is made up, today is yours." : "The last 14 days."}>
       {error ? <p role="alert">{error.message}</p> : data ? <Content data={data} /> : <Skeleton label="Counting…" />}
     </Page>
   );
 }
 
 function Content({ data }: { data: StatsView }) {
+  const { money } = useShop();
   const closed = data.won + data.lost;
   return (
     <>
@@ -34,7 +35,7 @@ function Content({ data }: { data: StatsView }) {
           <Figure name="Assistant answers in" value={data.assistantAnswer === null ? "None yet" : formatDuration(data.assistantAnswer)} note="median" />
           <Figure name="People answer in" value={data.personAnswer === null ? "None yet" : formatDuration(data.personAnswer)} note="median" />
           <Figure name="Won" value={percent(data.won, closed)} note={`${data.won} of ${closed} closed leads`} />
-          <Figure name="Sold" value={formatMoney(data.revenue)} note="value of the won leads" />
+          <Figure name="Sold" value={money(data.revenue)} note="value of the won leads" />
         </dl>
       </div>
       <ChatsPerDay days={data.days} />
@@ -105,7 +106,7 @@ function ChatsPerDay({ days }: { days: StatsView["days"] }) {
     <Panel title="New chats per day" aside={legend}>
       <ol className="flex" onMouseLeave={() => setShown(null)}>
         {days.map((day, index) => {
-          const date = new Date(`${day.day}T12:00:00+08:00`);
+          const date = new Date(`${day.day}T12:00:00Z`);
           return (
             <li
               key={day.day}
@@ -116,7 +117,7 @@ function ChatsPerDay({ days }: { days: StatsView["days"] }) {
               className={`relative flex min-w-0 flex-1 flex-col items-center rounded-lg pb-1.5 pt-1 transition-colors ${shown === day.day ? "bg-hover" : ""}`}
             >
               <span className="sr-only">
-                {formatDay(date)}: {CHANNEL_IDS.map((channel) => `${day[channel]} ${CHANNELS[channel].name}`).join(", ")}
+                {formatDay(date, "UTC")}: {CHANNEL_IDS.map((channel) => `${day[channel]} ${CHANNELS[channel].name}`).join(", ")}
               </span>
               <span aria-hidden className="flex w-full flex-col items-center justify-end gap-0.5" style={{ height: PLOT }}>
                 <span className="text-xs tabular-nums text-muted">{totals[index] || ""}</span>
@@ -130,7 +131,7 @@ function ChatsPerDay({ days }: { days: StatsView["days"] }) {
               <span aria-hidden className="w-full whitespace-nowrap border-t border-line pt-1.5 text-center text-xs text-muted">
                 <span className={index % 2 === 0 ? "invisible @2xl:visible" : ""}>{date.getUTCDate()}</span>
               </span>
-              {shown === day.day && <DayDetails day={day} title={formatDay(date)} isLate={index > days.length / 2} />}
+              {shown === day.day && <DayDetails day={day} title={formatDay(date, "UTC")} isLate={index > days.length / 2} />}
             </li>
           );
         })}
@@ -155,13 +156,14 @@ function DayDetails({ day, title, isLate }: { day: StatsView["days"][number]; ti
 }
 
 function Stages({ stages, followUps }: Pick<StatsView, "stages" | "followUps">) {
+  const { money } = useShop();
   const rows = STAGES.map((stage) => stages.find((row) => row.stage === stage) ?? { stage, count: 0, value: 0 });
   const top = Math.max(1, ...rows.map(({ count }) => count));
   return (
     <Panel title="Where the leads are">
       <ul className="flex flex-col gap-3">
         {rows.map(({ stage, count, value }) => (
-          <li key={stage} className="grid grid-cols-[100px_1fr_24px_76px] items-center gap-2">
+          <li key={stage} className="grid grid-cols-[100px_1fr_24px_minmax(76px,auto)] items-center gap-2">
             <span className="flex items-center gap-2">
               <StageDot stage={stage} /> {STAGE_NAMES[stage]}
             </span>
@@ -169,7 +171,7 @@ function Stages({ stages, followUps }: Pick<StatsView, "stages" | "followUps">) 
               <span className="block h-full rounded-full bg-ink" style={{ width: `${(count / top) * 100}%` }} />
             </span>
             <span className="text-right font-semibold tabular-nums">{count}</span>
-            <span className="text-right tabular-nums text-muted">{formatMoney(value)}</span>
+            <span className="text-right tabular-nums text-muted">{money(value)}</span>
           </li>
         ))}
       </ul>
@@ -195,11 +197,12 @@ function Channels({ channels }: { channels: StatsView["channels"] }) {
 }
 
 function Team({ team }: { team: StatsView["team"] }) {
+  const { money } = useShop();
   return (
     <Panel title="The team">
       <Table name="The team's numbers" head={["Person", "Chats", "Open now", "Answers in", "Won", "Sold"]}>
         {team.map(({ id, name, open, chats, answer, won, revenue }) => (
-          <Row key={id} cells={[chats, open, answer === null ? "None yet" : formatDuration(answer), won, formatMoney(revenue)]}>
+          <Row key={id} cells={[chats, open, answer === null ? "None yet" : formatDuration(answer), won, money(revenue)]}>
             <Avatar name={name} size={26} /> {name}
           </Row>
         ))}

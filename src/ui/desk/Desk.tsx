@@ -30,7 +30,7 @@ export function Desk(props: InboxProps) {
     case "pipeline":
       return <Pipeline me={me} desk={desk} route={route} go={go} />;
     case "numbers":
-      return <Stats revision={desk.revision} />;
+      return <Stats revision={desk.revision} isDemo={me.isDemo} />;
     case "catalogue":
       return <Catalogue me={me} revision={desk.revision} />;
     case "connections":

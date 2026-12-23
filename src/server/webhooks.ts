@@ -14,7 +14,7 @@ import { accounts, activity, commentRules, comments, contacts, conversations, me
 import { env, SIMULATOR_SECRET } from "./env";
 import { logError } from "./log";
 import { handOver, senderFor } from "./send";
-import { shopNow, touch } from "./workspace";
+import { readShop, shopNow, touch } from "./workspace";
 
 const MAX_ATTEMPTS = 3;
 export const SWITCHED_OFF = { handler: "waiting", handoverReason: "The assistant is switched off on this channel." } as const;
@@ -165,12 +165,12 @@ async function answerComment(workspaceId: string, commentId: string): Promise<vo
     const [comment] = await tx.select().from(comments).where(eq(comments.id, commentId)).for("update");
     const [rule] = await tx.select().from(commentRules).where(eq(commentRules.workspaceId, workspaceId));
     if (!comment || !rule || !matchesRule(comment.body, rule)) return null;
-    const now = await shopNow(tx, workspaceId);
+    const { profile, now } = await readShop(tx, workspaceId);
     if (!canReplyPrivately({ createdAt: comment.createdAt, alreadyReplied: comment.privateReplyAt !== null }, now)) return null;
     const [product] = await tx
-      .select({ sku: products.sku, name: products.name, price: products.price, rangeKm: products.rangeKm, stock: products.stock })
+      .select({ sku: products.sku, name: products.name, price: products.price, stock: products.stock })
       .from(posts)
-      .innerJoin(products, and(eq(products.workspaceId, posts.workspaceId), eq(products.sku, posts.sku)))
+      .innerJoin(products, and(eq(products.workspaceId, posts.workspaceId), eq(products.sku, posts.sku), eq(products.isArchived, false)))
       .where(and(eq(posts.workspaceId, workspaceId), eq(posts.externalId, comment.postId)));
     const [account] = await tx
       .select()
@@ -180,7 +180,7 @@ async function answerComment(workspaceId: string, commentId: string): Promise<vo
 
     const { channel, authorExternalId, authorName } = comment;
     const firstName = authorName.split(/[ ._]/)[0] ?? authorName;
-    const body = privateReply(firstName, product);
+    const body = privateReply(firstName, product, profile.currency);
     const contact = await upsertContact(tx, workspaceId, { channel, externalId: authorExternalId, name: authorName });
     const conversation = await upsertConversation(tx, { workspaceId, contactId: contact.id, channel, at: now, sku: product.sku });
     const [message] = await tx

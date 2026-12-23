@@ -1,10 +1,10 @@
 # Counterhand
 
-One inbox for WhatsApp, Instagram and Messenger. An AI assistant answers customers from the shop's catalogue, qualifies them, books test rides and drafts orders. When a person is needed, it steps aside and the team takes over.
+One inbox for WhatsApp, Instagram and Messenger. An AI assistant answers customers from the shop's own catalogue, qualifies them, books visits and drafts orders. When a person is needed, it steps aside and the team takes over. A shop of any trade writes its products, prices and answers in the app.
 
 **Live demo: <https://counterhand-desk.vercel.app>** Every visitor gets their own copy of the shop, without an account.
 
-A personal project with an invented e-bike shop and invented customers. No clients, no real data.
+A personal project. The demo shows an invented e-bike shop with invented customers. No clients, no real data.
 
 ![The team's inbox with an open chat and the steps of the assistant, next to a customer's phone](docs/images/desk.webp)
 
@@ -18,7 +18,8 @@ A personal project with an invented e-bike shop and invented customers. No clien
 - **Take over a chat** while the assistant is writing. Its answer is thrown away.
 - **Next follow-up** moves the clock to the next quiet lead, so nobody has to wait a day.
 - **Work as Jonah** (the menu with your initials) to see what an agent may not do.
-- **Pipeline, Numbers, Catalogue, Connections**: leads by stage, answer times and sales per person, prices the assistant may use, and the news that goes to n8n.
+- **Catalogue**: change what the assistant knows, such as the products, the answers, the currency or the opening days.
+- **Pipeline, Numbers, Connections**: leads by stage, answer times and sales per person, and the news that goes to n8n.
 
 ![Leads by stage](docs/images/pipeline.webp)
 
@@ -55,7 +56,7 @@ npm run dev        # http://localhost:4108, starts its own Postgres on 54348
 
 ### What has been tested, and what has not
 
-- The assistant's answers in the demo are real runs of `claude-opus-5-6`, recorded through the Claude Agent SDK. The demo replays them, while the tools run again on your copy of the shop. When a price or a free time has changed, the recorded words no longer fit and the chat goes to a person instead. Free text goes to a person too, unless `ANTHROPIC_API_KEY` is set.
+- The assistant's answers in the demo are real runs of `claude-opus-5-6`, recorded through the Claude Agent SDK. The demo replays them, while the tools run again on your copy of the shop. When you have changed a price or a free time is gone, the recorded words no longer fit and the chat goes to a person instead. Free text goes to a person too, unless `ANTHROPIC_API_KEY` is set.
 - The phone in the demo builds and signs the same requests Meta sends, and they pass through the same code. **It has not yet been connected to a real Meta account.** The formats follow Meta's documentation for Graph API v27.0.
 - The direct path to the Claude API is tested with a stand-in, not yet with the real service.
 - The n8n workflows and the Supabase parts run in CI on the real software. The live demo runs on hosted Supabase, without n8n: its Connections page shows the news that would be sent.
@@ -77,13 +78,15 @@ npm run dev        # http://localhost:4108, starts its own Postgres on 54348
 - **Every chat has a turn number.** An answer written for an older turn is thrown away, so the assistant never talks across a person or misses a second message. The cost: some model calls are paid for and not used. [ADR 2](docs/decisions.md#2-a-turn-number-per-chat)
 - **A message is stored before it is sent, and never sent twice automatically.** The cost: after a crash a person may have to look. [ADR 3](docs/decisions.md#3-store-then-send-once)
 - **n8n gets the automations around the chat, not the chat.** The cost: two places to look. [ADR 4](docs/decisions.md#4-what-belongs-in-n8n)
+- **One assistant for every trade.** Sizes, materials or servings are free text that the owner names. The cost: no filter by weight or size, the model reads the list. [ADR 7](docs/decisions.md#7-one-assistant-for-every-trade)
 - **Supabase tables are closed to browsers.** The cost: every read goes through the app's server. [ADR 5](docs/decisions.md#5-supabase-without-its-data-api)
 
 ## Limits
 
 - Text only: no images, voice messages or documents.
-- The tools and the prompt are written for a bike shop. Another trade needs its own; [going live](docs/going-live.md#fit-it-to-another-shop) lists the files.
-- Products and shop answers are edited in the database, apart from prices. Which post shows which product is also set there.
+- The assistant answers in the customer's language. Automatic texts, such as follow-ups and the message before a person takes over, are in English only.
+- Products are typed in one by one, up to 500, without photos. Which post shows which product is set in the database.
+- Eight currencies. The check of prices in replies knows how these are written in English, in Vietnamese and in most of Europe.
 - Instagram and Messenger send no name with a message, so new customers there are listed as "Unknown" until they comment. Asking Meta for the profile is not built.
 - One WhatsApp number, one Instagram account and one page per shop.
 - The last two weeks of history in the demo are invented, and so are the numbers built on them.

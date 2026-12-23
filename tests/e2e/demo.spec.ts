@@ -65,8 +65,47 @@ test("an agent cannot change the shop's settings", async ({ page }) => {
   await page.getByRole("menuitemradio", { name: /Jonah/ }).click();
   await openView(page, "Catalogue");
   await expect(page.getByRole("heading", { name: "Ferry" })).toBeVisible();
-  await expect(page.getByLabel("Price of the Ferry")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Edit|Add)/ })).toHaveCount(0);
 });
+
+test("the owner writes what the assistant knows", async ({ page }) => {
+  await page.goto("/?view=catalogue");
+  const dialog = page.getByRole("dialog");
+  const save = () => dialog.getByRole("button", { name: "Save" }).click();
+
+  await page.getByRole("button", { name: "Add product" }).click();
+  await dialog.getByLabel("Name", { exact: true }).fill("Repair stand");
+  await dialog.getByLabel("Price in AUD").fill("89.5");
+  await dialog.getByRole("switch", { name: "Count the stock" }).click();
+  await dialog.getByLabel("Detail 1, name").fill("Holds");
+  await dialog.getByLabel("Detail 1, value").fill("30 kg");
+  await save();
+  await expect(dialog).toHaveCount(0);
+  const stand = page.getByRole("region", { name: "Products" }).getByRole("listitem").filter({ hasText: "Repair stand" });
+  await expect(stand).toContainText("A$89.50");
+  await expect(stand).toContainText("Available");
+
+  await page.getByRole("button", { name: "Edit Repair stand" }).click();
+  await dialog.getByRole("button", { name: "Remove product" }).click();
+  await dialog.getByRole("button", { name: "Yes, remove it" }).click();
+  await expect(stand).toHaveCount(0);
+
+  const about = page.getByRole("region", { name: "About the shop" });
+  await about.getByRole("button", { name: "Edit" }).click();
+  await dialog.getByRole("combobox", { name: "Currency" }).click();
+  await page.getByRole("option", { name: "GBP" }).click();
+  await dialog.getByLabel("Time zone").fill("Mars/Base");
+  await save();
+  await expect(dialog.getByRole("alert")).toContainText("time zone");
+  await dialog.getByLabel("Time zone").fill("Europe/London");
+  await dialog.getByRole("switch", { name: "We deliver" }).click();
+  await save();
+  await expect(about).toContainText("Pickup only");
+  await expect(page.getByRole("region", { name: "Products" })).toContainText("£2,890");
+});
+
+const check = async (page: Page, where: string) =>
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id, nodes }) => `${where} ${id}: ${nodes.map(({ html }) => html.slice(0, 160)).join(" | ")}`)).toEqual([]);
 
 for (const colorScheme of ["light", "dark"] as const) {
   test(`has no accessibility violations, ${colorScheme}`, async ({ page }) => {
@@ -78,8 +117,14 @@ for (const colorScheme of ["light", "dark"] as const) {
       await openView(page, tab);
       await expect(team(page).getByRole("heading", { level: 1 })).toHaveText(tab);
       await page.waitForLoadState("networkidle");
-      const { violations } = await new AxeBuilder({ page }).analyze();
-      expect(violations.map(({ id, nodes }) => `${tab} ${id}: ${nodes.map(({ html }) => html.slice(0, 120)).join(" | ")}`)).toEqual([]);
+      await check(page, tab);
+    }
+    await openView(page, "Catalogue");
+    for (const button of [/^Edit$/, "Add product", "Edit Harbour", "Add answer"]) {
+      await page.getByRole("button", { name: button, exact: true }).click();
+      await check(page, `dialog ${button}`);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
     }
   });
 }
@@ -88,13 +133,12 @@ test("has no accessibility violations on a phone", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  const check = async (where: string) => expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id, nodes }) => `${where} ${id}: ${nodes[0]?.html.slice(0, 160)}`)).toEqual([]);
-  await check("phone");
+  await check(page, "phone");
   await page.getByRole("button", { name: "Team", exact: true }).click();
-  await check("list");
+  await check(page, "list");
   await page.getByRole("link", { name: /Ruth Okafor/ }).click();
   await expect(page.getByLabel("Your message")).toBeVisible();
-  await check("chat");
+  await check(page, "chat");
 });
 
 test("fits a small phone", async ({ page }) => {

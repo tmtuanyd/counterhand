@@ -9,7 +9,7 @@ import { db, type Transaction } from "./db/client";
 import { accounts, bookings, contacts, conversations, messages } from "./db/schema";
 import { env } from "./env";
 import { log, logError } from "./log";
-import { shopNow, touch } from "./workspace";
+import { readShop, shopNow, touch } from "./workspace";
 
 const graphSender = new GraphSender({ whatsapp: env.WHATSAPP_ACCESS_TOKEN, page: env.META_PAGE_ACCESS_TOKEN });
 
@@ -134,7 +134,8 @@ export async function planFor(tx: Transaction | ReturnType<typeof db>, conversat
     .select({ optedOutAt: contacts.optedOutAt, hasBooking: sql<boolean>`exists (select from ${bookings} where ${bookings.conversationId} = ${conversation.id})` })
     .from(contacts)
     .where(eq(contacts.id, conversation.contactId));
-  return planFollowUp({ ...conversation, isOptedOut: Boolean(extra?.optedOutAt), hasBooking: extra?.hasBooking ?? false });
+  const { profile } = await readShop(tx, conversation.workspaceId);
+  return planFollowUp({ ...conversation, isOptedOut: Boolean(extra?.optedOutAt), hasBooking: extra?.hasBooking ?? false }, profile.timeZone);
 }
 
 /** Recomputes the follow-up after a change that is not a message, such as a new stage or owner. */

@@ -2,8 +2,7 @@ import type { LeadFacts, Stage } from "./types";
 
 /** What a salesperson needs before the first call. */
 const REQUIRED: { key: keyof LeadFacts; label: string }[] = [
-  { key: "use", label: "what the bike is for" },
-  { key: "riderHeightCm", label: "rider height" },
+  { key: "need", label: "what they need it for" },
   { key: "budget", label: "budget" },
 ];
 

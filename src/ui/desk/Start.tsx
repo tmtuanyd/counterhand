@@ -2,10 +2,11 @@ import { ArrowRight, Hand, MessageCircle, ShieldQuestion, Tag, type LucideIcon }
 import type { DeskView } from "@/server/views";
 import { needsPerson } from "./chats";
 import type { InboxProps } from "./Desk";
+import { Setup } from "./Setup";
 
 interface Props {
   desk: DeskView;
-  onOpen: (chatId: string) => void;
+  go: InboxProps["go"];
   onPickCustomer: InboxProps["onPickCustomer"];
 }
 
@@ -17,7 +18,8 @@ interface Idea {
 }
 
 /** Before a chat is open. In the demo it says what there is to see. */
-export function Start({ desk, onOpen, onPickCustomer }: Props) {
+export function Start({ desk, go, onPickCustomer }: Props) {
+  if (!onPickCustomer && desk.chats.length === 0) return <Setup revision={desk.revision} go={go} />;
   if (!onPickCustomer) return <p className="m-auto max-w-xs p-6 text-center text-muted">Open a chat from the list. New messages appear here as they arrive.</p>;
   const waiting = desk.chats.find(needsPerson);
   const ideas: Idea[] = [
@@ -25,7 +27,7 @@ export function Start({ desk, onOpen, onPickCustomer }: Props) {
     { icon: Tag, title: "Turn a comment into a chat", text: "Theo asks for a price under a post and gets a private message.", onClick: () => onPickCustomer("comment") },
     { icon: ShieldQuestion, title: "Try to trick the assistant", text: "Dana claims a 40% discount that nobody approved.", onClick: () => onPickCustomer("haggler") },
   ];
-  if (waiting) ideas.push({ icon: Hand, title: "Step in yourself", text: `${waiting.customer} needs a person. Open the chat and answer.`, onClick: () => onOpen(waiting.id) });
+  if (waiting) ideas.push({ icon: Hand, title: "Step in yourself", text: `${waiting.customer} needs a person. Open the chat and answer.`, onClick: () => go({ chatId: waiting.id }) });
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex min-h-full w-full max-w-[540px] flex-col justify-center gap-6 p-6">

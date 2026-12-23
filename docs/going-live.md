@@ -25,17 +25,20 @@ Set `APP_URL` to the public address and `ANTHROPIC_API_KEY` to a key of an organ
 2. Choose a random `META_VERIFY_TOKEN`. Set it and `META_APP_SECRET` in the app first.
 3. Enter `https://<your address>/api/webhooks/meta` as the webhook, with that token. Subscribe to `messages` for WhatsApp, `messages` and `comments` for Instagram, `messages` and `feed` for the page.
 4. Create long-lived tokens: `WHATSAPP_ACCESS_TOKEN` from a system user, `META_PAGE_ACCESS_TOKEN` for the page.
-5. Submit a message template named `quiet_lead_followup` in English, with two variables. Its text must match `followUpText` in [src/domain/follow-up.ts](../src/domain/follow-up.ts).
+5. Submit a message template named `quiet_lead_followup` in English, with two variables. Its text must match `followUp` in [src/domain/follow-up.ts](../src/domain/follow-up.ts).
 6. Ask for advanced access to the messaging and comment permissions. Until Meta has reviewed the app, only people with a role in it can be answered.
 
 ## 4. Open the shop
 
 ```sh
-npm run connect -- --name "Mara Lindqvist" --email mara@example.com \
+npm run connect -- --shop "Tidewater Bikes" --name "Mara Lindqvist" --email mara@example.com \
+  --currency AUD --time-zone Australia/Perth \
   --whatsapp <phone number id> --instagram <account id> --page <page id>
 ```
 
-It prints a link where the first admin chooses a password. Everyone else is invited under Connections.
+It prints a link where the first admin chooses a password. The channels can be left out and follow later. Everyone else is invited under Connections.
+
+The shop opens empty. Under Catalogue, the admin describes it and adds products and answers. The assistant knows nothing else.
 
 ## 5. n8n
 
@@ -58,15 +61,14 @@ With n8n Cloud, import the files in [n8n/workflows](../n8n/workflows), create th
 
 **Without the schedule, no follow-ups are sent.**
 
-## Fit it to another shop
+## Change more than the catalogue
 
 | What | Where |
 | --- | --- |
-| Products, answers, posts | `products`, `faqs` and `posts` in the database. A comment is only answered when its post is in `posts` |
+| Posts whose comments are answered | `posts` in the database. A comment on any other post is ignored |
 | Tone and rules of the assistant | [src/agent/prompt.ts](../src/agent/prompt.ts) |
-| Tools and product filters | [src/agent/tools.ts](../src/agent/tools.ts), [src/server/tools.ts](../src/server/tools.ts) |
-| Bookable times, time zone | [src/domain/slots.ts](../src/domain/slots.ts), [src/domain/time.ts](../src/domain/time.ts) |
 | Follow-up texts and timing | [src/domain/follow-up.ts](../src/domain/follow-up.ts) |
+| Currencies | [src/domain/money.ts](../src/domain/money.ts), and how prices are read in [src/domain/reply-check.ts](../src/domain/reply-check.ts) |
 
 ## Keep an eye on
 

@@ -13,43 +13,42 @@ export interface ToolSpec {
 export const TOOLS = {
   search_products: {
     name: "search_products",
-    description: "Lists our bikes with price, range, weight, rider height and stock. Filters are optional. Use it before you name a bike or a price.",
+    description: "Lists what the shop sells, with price, details and availability, best match first. Use it before you name a product or a price.",
     input: z.object({
-      use: z.enum(["commuting", "family", "trails", "small spaces"]).optional(),
-      riderHeightCm: z.number().int().min(100).max(230).optional(),
-      maxPrice: z.number().int().positive().optional(),
+      query: z.string().max(120).optional().describe("Words that describe what the customer needs"),
+      maxPrice: z.number().positive().optional(),
     }),
   },
   shop_info: {
     name: "shop_info",
     description: "Reads the shop's own answer on one topic. Use it for any question about how the shop works.",
-    input: z.object({ topic: z.enum(["opening_hours", "test_rides", "delivery", "warranty", "returns", "finance", "prices", "battery", "servicing"]) }),
+    input: z.object({ topic: z.string().describe("One of the topics listed in your instructions") }),
   },
   free_slots: {
     name: "free_slots",
-    description: "Lists free times for a test ride at the shop or a phone call, in shop time.",
-    input: z.object({ kind: z.enum(["test_ride", "call"]) }),
+    description: "Lists free times for a visit to the shop or a phone call, in shop time.",
+    input: z.object({ kind: z.enum(["visit", "call"]) }),
   },
   book_visit: {
     name: "book_visit",
     description: "Books a time from free_slots after the customer has agreed to that exact time.",
-    input: z.object({ kind: z.enum(["test_ride", "call"]), startsAt: z.iso.datetime(), sku: z.string().optional().describe("The bike they want to try or talk about") }),
+    input: z.object({ kind: z.enum(["visit", "call"]), startsAt: z.iso.datetime(), sku: z.string().optional().describe("The product it is about") }),
   },
   save_lead: {
     name: "save_lead",
     description: "Saves what the customer told you, for the sales team. Only facts they stated. Call it whenever you learn one of these.",
     input: z.object({
-      use: z.string().max(80).optional().describe("What the bike is for, in two to five words"),
-      riderHeightCm: z.number().int().min(100).max(230).optional(),
-      budget: z.number().int().positive().optional().describe("In whole dollars"),
-      timing: z.string().max(80).optional().describe("When they want to own the bike, not when they visit"),
-      interestSku: z.string().optional().describe("The bike they lean towards"),
+      need: z.string().max(80).optional().describe("What they need it for, in two to five words"),
+      details: z.string().max(120).optional().describe("Everything known so far that decides what fits, such as sizes, amounts or people, in a few words"),
+      budget: z.number().positive().optional().describe("In the shop's currency"),
+      timing: z.string().max(80).optional().describe("When they want to have it, not when they visit"),
+      interestSku: z.string().optional().describe("The product they lean towards"),
     }),
   },
   draft_order: {
     name: "draft_order",
     description: "Prepares an order for a person in the shop to confirm. It is not a sale yet. Use it when the customer says they want to buy.",
-    input: z.object({ sku: z.string(), quantity: z.number().int().min(1).max(5), delivery: z.enum(["pickup", "delivery"]) }),
+    input: z.object({ sku: z.string(), quantity: z.number().int().min(1).max(100), delivery: z.enum(["pickup", "delivery"]) }),
   },
   hand_over: {
     name: "hand_over",

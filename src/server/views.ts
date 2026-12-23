@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { SCRIPTS } from "@/agent/scripts";
 import type { RunStep } from "@/agent/types";
+import type { ShopProfile } from "@/domain/shop";
 import { formatShopTime } from "@/domain/time";
 import type { Author, Channel, DeliveryStatus, Handler, LeadFacts, MessageKind, Role, Stage } from "@/domain/types";
 import { canSend, windowClosesAt } from "@/domain/window";
@@ -14,6 +15,7 @@ import type { Member } from "./session";
 export interface DeskView {
   revision: number;
   now: string;
+  shop: ShopProfile;
   people: { id: string; name: string; role: Role }[];
   chats: ChatRow[];
   open: OpenChat | null;
@@ -67,7 +69,7 @@ export interface OpenChat extends ChatRow {
   messages: MessageView[];
   runs: RunView[];
   activity: { id: string; actor: string; text: string; createdAt: string }[];
-  booking: { kind: "test_ride" | "call"; when: string } | null;
+  booking: { kind: "visit" | "call"; when: string } | null;
   order: { number: string; product: string; quantity: number; total: number; delivery: "pickup" | "delivery"; status: "draft" | "confirmed" } | null;
   /** What Meta allows a person to send now. */
   writing: { canWrite: boolean; reason: string | null; canSendTemplate: boolean; closesAt: string | null };
@@ -97,7 +99,7 @@ export async function revisionOf(workspaceId: string): Promise<number> {
 export async function loadDesk(member: Member, { chatId, scriptId }: DeskQuery): Promise<DeskView> {
   const { workspaceId } = member;
   // Read first. A change that lands in between is then newer than this number and gets fetched again.
-  const [shop] = await db().select({ revision: workspaces.revision, offset: workspaces.clockOffsetMs }).from(workspaces).where(eq(workspaces.id, workspaceId));
+  const [shop] = await db().select({ revision: workspaces.revision, offset: workspaces.clockOffsetMs, profile: workspaces.profile }).from(workspaces).where(eq(workspaces.id, workspaceId));
   if (!shop) throw new Error("No such workspace");
   const now = new Date(Date.now() + shop.offset);
   const phone = member.isDemo && scriptId ? await loadPhone(workspaceId, scriptId) : null;
@@ -106,9 +108,9 @@ export async function loadDesk(member: Member, { chatId, scriptId }: DeskQuery):
   const [team, chats, open] = await Promise.all([
     db().select({ id: people.id, name: people.name, role: people.role }).from(people).where(eq(people.workspaceId, workspaceId)).orderBy(asc(people.role), asc(people.name)),
     loadChats(workspaceId),
-    openId ? loadOpenChat(workspaceId, openId, now) : null,
+    openId ? loadOpenChat(workspaceId, openId, now, shop.profile) : null,
   ]);
-  return { revision: shop.revision, now: now.toISOString(), people: team, chats, open, phone };
+  return { revision: shop.revision, now: now.toISOString(), shop: shop.profile, people: team, chats, open, phone };
 }
 
 /** The newest chats. Older ones are closed or quiet, and the board and the inbox stay quick. */
@@ -144,7 +146,7 @@ async function loadChats(workspaceId: string, chatId?: string): Promise<ChatRow[
   }));
 }
 
-async function loadOpenChat(workspaceId: string, chatId: string, now: Date): Promise<OpenChat | null> {
+async function loadOpenChat(workspaceId: string, chatId: string, now: Date, { timeZone }: ShopProfile): Promise<OpenChat | null> {
   const [row] = await loadChats(workspaceId, chatId);
   if (!row) return null;
   const [[more], thread, attempts, log, [booking], [order], [comment]] = await Promise.all([
@@ -175,7 +177,7 @@ async function loadOpenChat(workspaceId: string, chatId: string, now: Date): Pro
     messages: thread,
     runs: attempts,
     activity: log.map(({ id, actor, text, createdAt }) => ({ id, actor, text, createdAt: createdAt.toISOString() })),
-    booking: booking ? { kind: booking.kind, when: formatShopTime(booking.startsAt) } : null,
+    booking: booking ? { kind: booking.kind, when: formatShopTime(booking.startsAt, timeZone) } : null,
     order: order ? { number: order.order.number, product: order.product, quantity: order.order.quantity, total: order.order.total, delivery: order.order.delivery, status: order.order.status } : null,
     writing: {
       canWrite: decision.allowed,
@@ -245,7 +247,7 @@ async function loadPhone(workspaceId: string, scriptId: string): Promise<PhoneVi
 }
 
 export interface ShopView {
-  products: Pick<typeof products.$inferSelect, "sku" | "name" | "summary" | "price" | "rangeKm" | "weightKg" | "heightMinCm" | "heightMaxCm" | "stock">[];
+  products: Pick<typeof products.$inferSelect, "sku" | "name" | "summary" | "price" | "details" | "stock">[];
   faqs: { topic: string; question: string; answer: string }[];
   rule: { keywords: string[]; isEnabled: boolean };
   accounts: { channel: Channel; name: string; transport: "simulated" | "meta"; isAiEnabled: boolean }[];
@@ -257,8 +259,8 @@ export interface ShopView {
 
 /** Catalogue and connections: what the assistant knows, and what is plugged in. */
 export async function loadShop({ workspaceId }: Member): Promise<ShopView> {
-  const [bikes, answers, [rule], channels, recentComments, webhooks, news] = await Promise.all([
-    db().select().from(products).where(eq(products.workspaceId, workspaceId)).orderBy(asc(products.price)),
+  const [catalogue, answers, [rule], channels, recentComments, webhooks, news] = await Promise.all([
+    db().select().from(products).where(and(eq(products.workspaceId, workspaceId), eq(products.isArchived, false))).orderBy(asc(products.price), asc(products.sku)),
     db().select({ topic: faqs.topic, question: faqs.question, answer: faqs.answer }).from(faqs).where(eq(faqs.workspaceId, workspaceId)).orderBy(asc(faqs.topic)),
     db().select().from(commentRules).where(eq(commentRules.workspaceId, workspaceId)),
     db().select().from(accounts).where(eq(accounts.workspaceId, workspaceId)),
@@ -268,7 +270,7 @@ export async function loadShop({ workspaceId }: Member): Promise<ShopView> {
   ]);
   const order: Channel[] = ["whatsapp", "instagram", "messenger"];
   return {
-    products: bikes.map(({ sku, name, summary, price, rangeKm, weightKg, heightMinCm, heightMaxCm, stock }) => ({ sku, name, summary, price, rangeKm, weightKg, heightMinCm, heightMaxCm, stock })),
+    products: catalogue.map(({ sku, name, summary, price, details, stock }) => ({ sku, name, summary, price, details, stock })),
     faqs: answers,
     rule: { keywords: rule?.keywords ?? [], isEnabled: rule?.isEnabled ?? false },
     accounts: channels.map(({ channel, name, transport, isAiEnabled }) => ({ channel, name, transport, isAiEnabled })).sort((a, b) => order.indexOf(a.channel) - order.indexOf(b.channel)),

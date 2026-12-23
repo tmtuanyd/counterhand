@@ -10,6 +10,7 @@ import { Dock } from "./demo/Dock";
 import { Desk } from "./desk/Desk";
 import { AccountMenu } from "./shell/AccountMenu";
 import { Shell, type Side } from "./shell/Shell";
+import { ShopProvider } from "./ShopContext";
 import { ToastProvider } from "./Toast";
 import { useChange, useDesk, type RealtimeConfig } from "./useDesk";
 import { toHref, useRoute, type Route } from "./useRoute";
@@ -42,9 +43,11 @@ function RealShop({ me, initial, initialChatId, realtime }: Props) {
   const { route, go } = useRoute();
   const desk = useDesk({ chatId: route.chatId, scriptId: "" }, { desk: initial, chatId: initialChatId }, realtime);
   return (
-    <Shell route={route} go={go} desk={desk} account={<AccountMenu me={me} />}>
-      <Desk me={me} desk={desk} route={route} go={go} isReading={route.chatId !== null} onBack={() => go({ filter: route.filter })} />
-    </Shell>
+    <ShopProvider shop={desk.shop}>
+      <Shell route={route} go={go} desk={desk} account={<AccountMenu me={me} />}>
+        <Desk me={me} desk={desk} route={route} go={go} isReading={route.chatId !== null} onBack={() => go({ filter: route.filter })} />
+      </Shell>
+    </ShopProvider>
   );
 }
 
@@ -80,36 +83,38 @@ function Demo({ me: signedIn, initial, initialChatId, realtime }: Props) {
   };
 
   return (
-    <Shell
-      route={route}
-      go={go}
-      desk={desk}
-      side={side}
-      onSide={setSide}
-      dock={<Dock desk={desk} scriptId={scriptId} onPick={pickCustomer} onWrite={follow} onShowDesk={showOnDesk} />}
-      account={
-        <AccountMenu
-          me={me}
-          people={desk.people}
-          onSwitch={(id) => {
-            setPersonId(id);
-            switchPerson.mutate(id);
-          }}
-        />
-      }
-    >
-      <Desk
-        me={me}
-        desk={desk}
+    <ShopProvider shop={desk.shop}>
+      <Shell
         route={route}
         go={go}
-        isReading={route.chatId !== null || (isFollowing && desk.open !== null)}
-        onBack={() => go({ filter: route.filter })}
-        onPickCustomer={(id) => {
-          pickCustomer(id);
-          setSide("phone");
-        }}
-      />
-    </Shell>
+        desk={desk}
+        side={side}
+        onSide={setSide}
+        dock={<Dock desk={desk} scriptId={scriptId} onPick={pickCustomer} onWrite={follow} onShowDesk={showOnDesk} />}
+        account={
+          <AccountMenu
+            me={me}
+            people={desk.people}
+            onSwitch={(id) => {
+              setPersonId(id);
+              switchPerson.mutate(id);
+            }}
+          />
+        }
+      >
+        <Desk
+          me={me}
+          desk={desk}
+          route={route}
+          go={go}
+          isReading={route.chatId !== null || (isFollowing && desk.open !== null)}
+          onBack={() => go({ filter: route.filter })}
+          onPickCustomer={(id) => {
+            pickCustomer(id);
+            setSide("phone");
+          }}
+        />
+      </Shell>
+    </ShopProvider>
   );
 }

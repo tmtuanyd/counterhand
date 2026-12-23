@@ -5,17 +5,18 @@ import type { ChannelEvent } from "@/channels/events";
 import { newExternalId, toWebhook } from "@/channels/meta-write";
 import { simulatedSender } from "@/channels/sender";
 import { sign } from "@/channels/signature";
+import type { ShopProfile } from "@/domain/shop";
 import { DAY, HOUR, type Channel } from "@/domain/types";
 import { respond, type PickDriver } from "./assistant";
 import { closeDatabase, db } from "./db/client";
-import { accounts, automationEvents, bookings, comments, contacts, conversations, messages, orders, people, runs, sessions, webhookEvents, workspaces } from "./db/schema";
-import { createDemo } from "./demo";
-import { act } from "./desk";
+import { accounts, automationEvents, bookings, comments, contacts, conversations, messages, orders, people, products, runs, sessions, webhookEvents, workspaces } from "./db/schema";
+import { createDemo, insertShop } from "./demo";
+import { act, actionSchema, type DeskAction } from "./desk";
 import { runDue } from "./due";
 import { SIMULATOR_SECRET } from "./env";
 import type { Member } from "./session";
 import { loadStats } from "./stats";
-import { loadDesk } from "./views";
+import { loadDesk, loadShop } from "./views";
 import { acceptWebhook, handleWebhooks } from "./webhooks";
 
 let shop: Shop;
@@ -134,7 +135,7 @@ describe("the assistant", () => {
     await respond(shop.id, chat.id, driver(async ({ callTool }) => {
       const first = await callTool("send_reply", { text: "Yes, $2,610 it is." });
       if (!first.ok) refusals.push(first.message);
-      await callTool("search_products", { use: "trails" });
+      await callTool("search_products", { query: "trails" });
       await callTool("send_reply", { text: "The Dune costs A$4,350." });
     }));
     expect(refusals).toHaveLength(1);
@@ -154,7 +155,7 @@ describe("the assistant", () => {
     const second = await startChat("Hi", "222");
     const results: boolean[] = [];
     const book: PickDriver = driver(async ({ callTool }) => {
-      const reply = await callTool("book_visit", { kind: "test_ride", startsAt: "2027-02-04T02:00:00.000Z" });
+      const reply = await callTool("book_visit", { kind: "visit", startsAt: "2027-02-04T02:00:00.000Z" });
       results.push(reply.ok);
       await callTool("send_reply", { text: "ok" });
     });
@@ -198,7 +199,7 @@ describe("the team", () => {
     const chat = await startChat("Hi");
     await act(shop.agent, { type: "take_over", conversationId: chat.id });
     await expect(act(shop.colleague, { type: "reply", conversationId: chat.id, text: "Me too" })).rejects.toMatchObject({ code: "not_allowed" });
-    await expect(act(shop.colleague, { type: "set_price", sku: "FERRY", price: 1 })).rejects.toMatchObject({ code: "not_allowed" });
+    await expect(act(shop.colleague, { type: "remove_product", sku: "FERRY" })).rejects.toMatchObject({ code: "not_allowed" });
     await act(shop.admin, { type: "reply", conversationId: chat.id, text: "Mara here" });
     expect(await theChat()).toMatchObject({ handler: "person", assigneeId: shop.admin.id });
   });
@@ -234,6 +235,107 @@ describe("the team", () => {
   });
 });
 
+describe("a shop of any trade", () => {
+  const POTTERY: ShopProfile = {
+    name: "Nhà Gốm",
+    about: "Handmade bowls in Hội An.",
+    currency: "VND",
+    timeZone: "Asia/Ho_Chi_Minh",
+    deliveryFee: null,
+    visitName: null,
+    bookingDays: [1, 2, 3, 4, 5],
+    bookingTimes: ["09:00"],
+  };
+  const BOWL: Extract<DeskAction, { type: "save_product" }> = { type: "save_product", name: "Bát men xanh", summary: "Blue glazed bowl", price: 250_000, details: [{ label: "Size", value: "15 cm" }], stock: null };
+  let owner: Member;
+
+  beforeEach(async () => {
+    owner = await openRealShop(POTTERY);
+    shop = { ...shop, id: owner.workspaceId, accounts: { ...shop.accounts, whatsapp: `real-${owner.workspaceId}` } };
+    await db().insert(accounts).values({ workspaceId: owner.workspaceId, channel: "whatsapp", name: "Nhà Gốm", externalId: shop.accounts.whatsapp, transport: "simulated" });
+  });
+
+  const change = (action: DeskAction) => act(owner, actionSchema.parse(action));
+  const catalogue = async () => (await loadShop(owner)).products;
+
+  it("starts empty, and fills with the owner's own products under keys that never clash", async () => {
+    expect(await catalogue()).toEqual([]);
+    await Promise.all([change(BOWL), change(BOWL)]);
+    expect((await catalogue()).map(({ sku }) => sku).sort()).toEqual(["BAT-MEN-XANH", "BAT-MEN-XANH-2"]);
+    await change({ ...BOWL, sku: "BAT-MEN-XANH", price: 300_000 });
+    await change({ type: "remove_product", sku: "BAT-MEN-XANH-2" });
+    expect(await catalogue()).toMatchObject([{ sku: "BAT-MEN-XANH", price: 300_000, stock: null }]);
+    // A removed key stays taken, because old chats and orders still name it.
+    await change(BOWL);
+    expect((await catalogue()).map(({ sku }) => sku).sort()).toEqual(["BAT-MEN-XANH", "BAT-MEN-XANH-3"]);
+    await expect(change({ type: "remove_product", sku: "BAT-MEN-XANH-2" })).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("answers, sells and books by the shop's own rules", async () => {
+    await change(BOWL);
+    await change({ type: "save_answer", question: "Có đổi trả không?", answer: "Đổi trong 7 ngày." });
+    const chat = await startChat("Bát xanh bao nhiêu?");
+    const refusals: string[] = [];
+    let system = "";
+    await respond(shop.id, chat.id, driver(async ({ callTool, ...task }) => {
+      system = task.system;
+      const expectRefusal = async (...call: Parameters<typeof callTool>) => {
+        const result = await callTool(...call);
+        if (!result.ok) refusals.push(result.message);
+      };
+      await expectRefusal("shop_info", { topic: "delivery" });
+      expect(await callTool("shop_info", { topic: "co_doi_tra_khong" })).toEqual({ ok: true, data: { answer: "Đổi trong 7 ngày." } });
+      await expectRefusal("free_slots", { kind: "visit" });
+      await expectRefusal("send_reply", { text: "Bát giá 200k ạ." });
+      await callTool("search_products", { query: "bát xanh" });
+      await expectRefusal("draft_order", { sku: "BAT-MEN-XANH", quantity: 3, delivery: "delivery" });
+      expect(await callTool("draft_order", { sku: "bat-men-xanh", quantity: 3, delivery: "pickup" })).toMatchObject({ ok: true, data: { total: 750_000, orderNumber: "1001" } });
+      await callTool("send_reply", { text: "Bát giá 250k, ba cái là 750.000đ ạ." });
+    }));
+    expect(system).toContain("Handmade bowls in Hội An.");
+    expect(system).toContain("co_doi_tra_khong (Có đổi trả không?)");
+    expect(system).not.toMatch(/bike|Tidewater/i);
+    expect(refusals).toHaveLength(4);
+    expect((await threadOf(chat.id)).at(-1)).toBe("ai: Bát giá 250k, ba cái là 750.000đ ạ.");
+    await change({ type: "confirm_order", conversationId: chat.id });
+    // Stock that is not counted stays that way.
+    expect(await catalogue()).toMatchObject([{ stock: null }]);
+  });
+
+  it("hides a removed product from the assistant, and keeps its name in old chats", async () => {
+    await change(BOWL);
+    const chat = await startChat("Hi");
+    await respond(shop.id, chat.id, driver(async ({ callTool }) => {
+      await callTool("save_lead", { interestSku: "BAT-MEN-XANH" });
+      await callTool("send_reply", { text: "Chào bạn!" });
+    }));
+    await change({ type: "remove_product", sku: "BAT-MEN-XANH" });
+    expect((await loadDesk(owner, { chatId: chat.id })).open).toMatchObject({ product: "Bát men xanh" });
+    await db().update(conversations).set({ handler: "ai" }).where(eq(conversations.id, chat.id));
+    await respond(shop.id, chat.id, driver(async ({ callTool }) => {
+      expect(await callTool("search_products", {})).toMatchObject({ data: { products: [] } });
+      await callTool("send_reply", { text: "Hết rồi ạ." });
+    }));
+  });
+
+  it("refuses a profile that would break the calendar or the prices", () => {
+    for (const wrong of [{ timeZone: "Mars/Base" }, { bookingTimes: ["9am"] }, { currency: "XXX" }, { name: " " }, { bookingDays: [7] }]) {
+      expect(actionSchema.safeParse({ type: "save_shop", profile: { ...POTTERY, ...wrong } }).success).toBe(false);
+    }
+  });
+
+  it("leaves the shop's words to its admins, and to its own admins only", async () => {
+    await change(BOWL);
+    const changes: DeskAction[] = [{ type: "save_shop", profile: POTTERY }, BOWL, { type: "remove_answer", topic: "x" }];
+    for (const action of changes) {
+      await expect(act({ ...owner, role: "agent" }, action)).rejects.toMatchObject({ code: "not_allowed" });
+    }
+    const other = await openRealShop(POTTERY);
+    await expect(act(other, { type: "remove_product", sku: "BAT-MEN-XANH" })).rejects.toMatchObject({ code: "not_found" });
+    expect(await db().select({ isArchived: products.isArchived }).from(products).where(eq(products.workspaceId, owner.workspaceId))).toEqual([{ isArchived: false }]);
+  });
+});
+
 describe("the database", () => {
   it("has row level security on every table, because Supabase publishes the schema", async () => {
     const open = await db().execute(sql`select relname from pg_class join pg_namespace n on n.oid = relnamespace where nspname = 'public' and relkind = 'r' and not relrowsecurity`);
@@ -257,6 +359,15 @@ interface Shop {
   agent: Member;
   colleague: Member;
   accounts: Record<"whatsapp" | "instagram" | "messenger", string>;
+}
+
+async function openRealShop(profile: ShopProfile): Promise<Member> {
+  return db().transaction(async (tx) => {
+    const workspaceId = await insertShop(tx, { isDemo: false, profile });
+    const [person] = await tx.insert(people).values({ workspaceId, name: "Lan", role: "admin" }).returning();
+    if (!person) throw new Error("No owner");
+    return { id: person.id, name: person.name, role: person.role, workspaceId, isDemo: false };
+  });
 }
 
 async function openShop(): Promise<Shop> {

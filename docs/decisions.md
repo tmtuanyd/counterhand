@@ -57,3 +57,13 @@ A public demo with a live model costs money for every visitor and every bot.
 The suggested messages have answers recorded from real runs. A replay repeats the tool calls on the visitor's own shop and compares the results with the recording. If anything differs, nothing recorded is sent. A test does the same on every build.
 
 *Cost:* a change to the catalogue, the tools or the prompt means recording again. Free text cannot be answered by the assistant without a key.
+
+## 7. One assistant for every trade
+
+The first version knew bikes: a tool filtered by rider height, and leads had a field for it. Every other shop would have needed its own code.
+
+Now the owner writes what the shop is, what it sells and what to ask customers. A product has a name, a price and up to twelve details with labels of the owner's choice. The search puts the best match first and never hides the rest, because the model understands "for the school run" better than a word search does. What has consequences keeps a type of its own: price, stock, currency, delivery fee, bookable times, time zone.
+
+*Instead of:* a set of fields per trade. Each new trade would be a release.
+
+*Cost:* the model compares sizes itself, where a filter could not go wrong. It sees at most 30 products per search, so a large catalogue depends on good names and descriptions.

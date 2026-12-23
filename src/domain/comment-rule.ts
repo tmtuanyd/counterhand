@@ -1,3 +1,5 @@
+import { formatMoney, type Currency } from "./money";
+
 export interface CommentRule {
   keywords: string[];
   isEnabled: boolean;
@@ -24,7 +26,7 @@ export function publicReply(firstName: string): string {
   return `Hi ${firstName}, we've sent you a message with the details.`;
 }
 
-export function privateReply(firstName: string, product: { name: string; price: number; rangeKm: number; stock: number }): string {
-  const stock = product.stock > 0 ? "It's in stock" : "It's on back order";
-  return `Hi ${firstName}, thanks for asking about the ${product.name}. It's A$${product.price.toLocaleString("en-AU")} and rides up to ${product.rangeKm} km on a charge. ${stock}. Is it for commuting, family trips or something else?`;
+export function privateReply(firstName: string, product: { name: string; price: number; stock: number | null }, currency: Currency): string {
+  const stock = product.stock === 0 ? "on back order" : "available now";
+  return `Hi ${firstName}, thanks for asking about the ${product.name}. It costs ${formatMoney(product.price, currency)} and is ${stock}. What do you need it for?`;
 }

@@ -1,11 +1,11 @@
 import { ArrowRight, FastForward, RotateCcw } from "lucide-react";
 import { SCRIPTS } from "@/agent/scripts";
-import { formatDay, formatTime } from "@/domain/time";
 import type { DeskView } from "@/server/views";
 import { api } from "../api";
 import { Avatar } from "../kit/Avatar";
 import { CHANNELS } from "../kit/Channel";
 import { firstName } from "../names";
+import { useShop } from "../ShopContext";
 import { useChange } from "../useDesk";
 import { Phone } from "./Phone";
 
@@ -56,6 +56,7 @@ export function Dock({ desk, scriptId, onPick, onWrite, onShowDesk }: Props) {
 }
 
 function DemoClock({ now }: { now: string }) {
+  const { day, time } = useShop();
   const skip = useChange(api.skipClock);
   const startOver = useChange(() => api.demo({ type: "start_over" }));
   // A full page load, without the chat in the address: the old shop's chats are gone.
@@ -66,7 +67,7 @@ function DemoClock({ now }: { now: string }) {
   return (
     <div className="flex items-center gap-1 rounded-xl bg-shell-raised p-1 pl-3 text-[13px]">
       <time dateTime={now} className="flex-1 whitespace-nowrap tabular-nums text-shell-muted">
-        {formatDay(new Date(now))}, {formatTime(new Date(now))}
+        {day(now)}, {time(now)}
       </time>
       <button type="button" disabled={skip.isPending} onClick={() => skip.mutate("next_follow_up")} title="Move the demo clock to the next planned follow-up" className={button}>
         <FastForward size={15} aria-hidden /> Next follow-up

@@ -20,24 +20,29 @@ export type MessageKind = "text" | "template" | "private_reply";
 export type DeliveryStatus = "received" | "queued" | "sent" | "delivered" | "read" | "failed";
 
 export interface LeadFacts {
-  use?: string;
-  riderHeightCm?: number;
+  /** What the customer needs it for. */
+  need?: string;
+  /** Sizes, amounts and whatever else decides what fits. */
+  details?: string;
   budget?: number;
   timing?: string;
 }
 
-/** Prices are whole Australian dollars: the shop has no cents in its list. */
 export interface Product {
   sku: string;
   name: string;
   summary: string;
+  /** In the shop's currency. */
   price: number;
-  rangeKm: number;
-  weightKg: number;
-  heightMinCm: number;
-  heightMaxCm: number;
-  uses: string[];
-  stock: number;
+  /** Anything worth knowing, in the owner's words: "Range" and "90 km", "Seats" and "4". */
+  details: ProductDetail[];
+  /** Null for what never runs out, such as a service. */
+  stock: number | null;
+}
+
+export interface ProductDetail {
+  label: string;
+  value: string;
 }
 
 export const HOUR = 3_600_000;

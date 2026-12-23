@@ -1,14 +1,17 @@
 import "server-only";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { TOOLS, type ToolInput, type ToolName } from "@/agent/tools";
 import { nextStage, type LeadEvent } from "@/domain/lead";
+import { roundMoney } from "@/domain/money";
+import type { ShopProfile } from "@/domain/shop";
 import { freeSlots } from "@/domain/slots";
 import { formatShopTime } from "@/domain/time";
 import { announce } from "./automation";
+import { loadTopics, searchProducts } from "./catalogue";
 import { db, type Transaction } from "./db/client";
 import { activity, bookings, conversations, faqs, orders, products } from "./db/schema";
 import { lockConversation, type Conversation } from "./send";
-import { shopNow, touch } from "./workspace";
+import { readShop, touch } from "./workspace";
 
 export interface ToolContext {
   workspaceId: string;
@@ -25,26 +28,19 @@ type LookupName = Exclude<ToolName, "send_reply" | "hand_over">;
 type Handlers = { [Name in LookupName]: (input: ToolInput<Name>, context: ToolContext) => Promise<unknown> };
 
 const handlers: Handlers = {
-  async search_products({ use, riderHeightCm, maxPrice }, { workspaceId }) {
-    const all = await db().select().from(products).where(eq(products.workspaceId, workspaceId)).orderBy(asc(products.price), asc(products.sku));
-    const found = all.filter(
-      (product) =>
-        (!use || product.uses.includes(use)) &&
-        (!riderHeightCm || (riderHeightCm >= product.heightMinCm && riderHeightCm <= product.heightMaxCm)) &&
-        (!maxPrice || product.price <= maxPrice),
-    );
+  async search_products(input, { workspaceId }) {
+    const { found, more } = await searchProducts(workspaceId, input);
     return {
-      products: found.map(({ sku, name, summary, price, rangeKm, weightKg, heightMinCm, heightMaxCm, stock }) => ({
+      products: found.map(({ sku, name, summary, price, details, stock }) => ({
         sku,
         name,
         summary,
         price,
-        rangeKm,
-        weightKg,
-        riderHeightCm: `${heightMinCm} to ${heightMaxCm}`,
-        inStock: stock > 0,
+        details: Object.fromEntries(details.map(({ label, value }) => [label, value])),
+        isAvailable: stock !== 0,
       })),
-      ...(found.length === 0 && { note: "No bike fits all filters. Try with fewer." }),
+      ...(found.length === 0 && { note: "Nothing fits. Try without the highest price." }),
+      ...(more > 0 && { note: `${more} more products match less well. Search with other words to see them.` }),
     };
   },
 
@@ -53,21 +49,27 @@ const handlers: Handlers = {
       .select({ answer: faqs.answer })
       .from(faqs)
       .where(and(eq(faqs.workspaceId, workspaceId), eq(faqs.topic, topic)));
-    if (!faq) throw new ToolRefusal("The shop has no answer on this topic.");
+    if (!faq) {
+      const topics = (await loadTopics(workspaceId)).map((known) => known.topic);
+      throw new ToolRefusal(`The shop has no answer on this topic. It has: ${topics.join(", ") || "none"}.`);
+    }
     return faq;
   },
 
-  async free_slots(_input, { workspaceId }) {
+  async free_slots({ kind }, { workspaceId }) {
+    const { profile, now } = await readShop(db(), workspaceId);
+    expectVisits(kind, profile);
     const taken = await db().select({ at: bookings.startsAt }).from(bookings).where(eq(bookings.workspaceId, workspaceId));
-    return { slots: freeSlots(await shopNow(db(), workspaceId), taken.map(({ at }) => at)) };
+    return { slots: freeSlots(now, taken.map(({ at }) => at), profile) };
   },
 
   async book_visit({ kind, startsAt, sku }, context) {
-    return change(context, async (tx, conversation, now) => {
+    return change(context, async (tx, conversation, { now, profile }) => {
+      expectVisits(kind, profile);
       const product = sku ? await findProduct(tx, context.workspaceId, sku) : null;
       const at = new Date(startsAt);
       const taken = await tx.select({ at: bookings.startsAt }).from(bookings).where(eq(bookings.workspaceId, context.workspaceId));
-      const isFree = freeSlots(now, taken.map((row) => row.at)).some((slot) => slot.startsAt === at.toISOString());
+      const isFree = freeSlots(now, taken.map((row) => row.at), profile).some((slot) => slot.startsAt === at.toISOString());
       if (!isFree) throw new ToolRefusal("That time is not free. Read free_slots again.");
       const [booked] = await tx
         .insert(bookings)
@@ -78,15 +80,15 @@ const handlers: Handlers = {
       if (!booked) throw new ToolRefusal("The time was just taken, or this customer already has a booking.");
       if (product) await tx.update(conversations).set({ interestSku: product.sku, value: product.price }).where(eq(conversations.id, conversation.id));
       await progress(tx, conversation, { type: "commitment" }, now);
-      const label = formatShopTime(at);
-      await note(tx, context, `booked a ${kind === "call" ? "call" : "test ride"} for ${label}`, now);
+      const label = formatShopTime(at, profile.timeZone);
+      await note(tx, context, `booked a ${kind === "call" ? "call" : profile.visitName} for ${label}`, now);
       await announce(tx, context.workspaceId, conversation.id, "visit_booked", { visit: kind, startsAt: at.toISOString(), when: label });
       return { booked: label };
     });
   },
 
   async save_lead({ interestSku, ...facts }, context) {
-    return change(context, async (tx, conversation, now) => {
+    return change(context, async (tx, conversation, { now }) => {
       const merged = { ...conversation.facts, ...facts };
       const product = interestSku ? await findProduct(tx, context.workspaceId, interestSku) : null;
       await tx
@@ -99,12 +101,13 @@ const handlers: Handlers = {
   },
 
   async draft_order({ sku, quantity, delivery }, context) {
-    return change(context, async (tx, conversation, now) => {
+    return change(context, async (tx, conversation, { now, profile }) => {
       const product = await findProduct(tx, context.workspaceId, sku);
-      if (product.stock < quantity) throw new ToolRefusal(`Only ${product.stock} in stock. Offer a person's help with a back order.`);
-      const deliveryFee = delivery === "delivery" ? DELIVERY_FEE : 0;
-      const total = product.price * quantity + deliveryFee;
-      const number = `T-${1000 + (await countOrders(tx, context.workspaceId))}`;
+      if (product.stock !== null && product.stock < quantity) throw new ToolRefusal(`Only ${product.stock} in stock. Offer a person's help with a back order.`);
+      if (delivery === "delivery" && profile.deliveryFee === null) throw new ToolRefusal("The shop does not deliver. Offer pickup.");
+      const deliveryFee = delivery === "delivery" ? (profile.deliveryFee ?? 0) : 0;
+      const total = roundMoney(product.price * quantity + deliveryFee);
+      const number = `${1001 + (await countOrders(tx, context.workspaceId))}`;
       const [order] = await tx
         .insert(orders)
         .values({ workspaceId: context.workspaceId, conversationId: conversation.id, number, sku: product.sku, quantity, total, delivery, createdAt: now })
@@ -115,12 +118,14 @@ const handlers: Handlers = {
       await progress(tx, conversation, { type: "commitment" }, now);
       await note(tx, context, `drafted order ${number}`, now);
       await announce(tx, context.workspaceId, conversation.id, "order_drafted", { orderNumber: number, total });
-      return { orderNumber: number, bikePrice: product.price, deliveryFee, total, status: "A person in the shop confirms it and sends the payment link." };
+      return { orderNumber: number, unitPrice: product.price, deliveryFee, total, status: "A person in the shop confirms it and sends the payment link." };
     });
   },
 };
 
-const DELIVERY_FEE = 90;
+function expectVisits(kind: "visit" | "call", { visitName }: ShopProfile): void {
+  if (kind === "visit" && !visitName) throw new ToolRefusal("The shop takes no visits. Offer a phone call.");
+}
 
 export async function runLookup(name: LookupName, input: unknown, context: ToolContext): Promise<unknown> {
   // The map keeps name and input together, which TypeScript cannot follow through a union.
@@ -129,11 +134,11 @@ export async function runLookup(name: LookupName, input: unknown, context: ToolC
 }
 
 /** Writes on behalf of the assistant, as long as it still has the chat. */
-async function change<Result>(context: ToolContext, work: (tx: Transaction, conversation: Conversation, now: Date) => Promise<Result>): Promise<Result> {
+async function change<Result>(context: ToolContext, work: (tx: Transaction, conversation: Conversation, shop: { now: Date; profile: ShopProfile }) => Promise<Result>): Promise<Result> {
   return db().transaction(async (tx) => {
     const conversation = await lockConversation(tx, context.workspaceId, context.conversationId);
     if (!conversation || conversation.handler !== "ai" || conversation.turn !== context.turn) throw new StaleTurn();
-    const result = await work(tx, conversation, await shopNow(tx, context.workspaceId));
+    const result = await work(tx, conversation, await readShop(tx, context.workspaceId));
     await touch(tx, context.workspaceId);
     return result;
   });
@@ -150,8 +155,9 @@ async function findProduct(tx: Transaction, workspaceId: string, sku: string) {
   const [product] = await tx
     .select()
     .from(products)
-    .where(and(eq(products.workspaceId, workspaceId), eq(products.sku, sku)));
-  if (!product) throw new ToolRefusal(`There is no bike with the sku ${sku}. Use one from search_products.`);
+    // Keys are upper case, and models often write them like the name.
+    .where(and(eq(products.workspaceId, workspaceId), eq(products.sku, sku.toUpperCase()), eq(products.isArchived, false)));
+  if (!product) throw new ToolRefusal(`There is no product with the sku ${sku}. Use one from search_products.`);
   return product;
 }
 

@@ -31,7 +31,7 @@ export async function announce(tx: Executor, workspaceId: string, conversationId
   await tx.insert(automationEvents).values({
     workspaceId,
     type,
-    data: { conversationId, ...rest, use: facts.use ?? null, budget: facts.budget ?? null, timing: facts.timing ?? null, ...extra },
+    data: { conversationId, ...rest, need: facts.need ?? null, budget: facts.budget ?? null, timing: facts.timing ?? null, ...extra },
     createdAt: await shopNow(tx, workspaceId),
   });
 }

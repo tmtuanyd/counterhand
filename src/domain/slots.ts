@@ -1,32 +1,27 @@
-import { atShopHour, formatShopTime, shopDayStart } from "./time";
-import { DAY, HOUR } from "./types";
+import type { ShopProfile } from "./shop";
+import { atShopHour, formatShopTime, shopWeekday } from "./time";
 
-const TIMES = [10, 11.5, 14, 15.5];
 const OPEN_DAYS_SHOWN = 4;
-
-/** Tuesday to Saturday. */
-function isOpen(day: Date): boolean {
-  const weekday = new Date(day.getTime() + 8 * HOUR).getUTCDay();
-  return weekday >= 2 && weekday <= 6;
-}
+/** Enough to find four days in a shop that takes bookings on one day a week. */
+const DAYS_AHEAD = 28;
 
 export interface Slot {
   startsAt: string;
   label: string;
 }
 
-/** Free times on the next open days, from tomorrow on, so the shop can prepare. */
-export function freeSlots(now: Date, taken: readonly Date[]): Slot[] {
+/** Free times on the next booking days, from tomorrow on, so the shop can prepare. */
+export function freeSlots(now: Date, taken: readonly Date[], { timeZone, bookingDays, bookingTimes }: Pick<ShopProfile, "timeZone" | "bookingDays" | "bookingTimes">): Slot[] {
   const busy = new Set(taken.map((at) => at.getTime()));
+  const hours = bookingTimes.map((time) => Number(time.slice(0, 2)) + Number(time.slice(3)) / 60).sort((a, b) => a - b);
   const slots: Slot[] = [];
   let openDays = 0;
-  for (let offset = 1; openDays < OPEN_DAYS_SHOWN; offset += 1) {
-    const day = new Date(shopDayStart(now).getTime() + offset * DAY);
-    if (!isOpen(day)) continue;
+  for (let daysLater = 1; daysLater <= DAYS_AHEAD && openDays < OPEN_DAYS_SHOWN; daysLater += 1) {
+    if (!bookingDays.includes(shopWeekday(atShopHour(now, 12, timeZone, daysLater), timeZone))) continue;
     openDays += 1;
-    for (const hour of TIMES) {
-      const at = atShopHour(day, hour);
-      if (!busy.has(at.getTime())) slots.push({ startsAt: at.toISOString(), label: formatShopTime(at) });
+    for (const hour of hours) {
+      const at = atShopHour(now, hour, timeZone, daysLater);
+      if (!busy.has(at.getTime())) slots.push({ startsAt: at.toISOString(), label: formatShopTime(at, timeZone) });
     }
   }
   return slots;

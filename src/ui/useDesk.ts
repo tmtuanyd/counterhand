@@ -73,17 +73,17 @@ function useRealtime(config: RealtimeConfig | null): boolean {
   return isListening;
 }
 
-/** Runs a change, shows what went wrong, and fetches the desk again. */
-export function useChange<Input, Result>(change: (input: Input) => Promise<Result>) {
+/** Runs a change, shows what went wrong, and fetches the desk again. A form that shows its own problems says so. */
+export function useChange<Input, Result>(change: (input: Input) => Promise<Result>, { isShownInPlace = false } = {}) {
   const client = useQueryClient();
   const toast = useToast();
   return useMutation({
     mutationFn: change,
-    onError: (error) => toast(error.message),
+    onError: (error) => !isShownInPlace && toast(error.message),
     onSettled: () => client.invalidateQueries(),
   });
 }
 
-export function useAction() {
-  return useChange(api.act);
+export function useAction(options?: { isShownInPlace: boolean }) {
+  return useChange(api.act, options);
 }

@@ -1,10 +1,10 @@
 import { Search } from "lucide-react";
 import { useDeferredValue, useState } from "react";
-import { formatWhen } from "@/domain/time";
 import type { ChatRow } from "@/server/views";
 import { AssistantAvatar, Avatar } from "../kit/Avatar";
 import { CHANNELS } from "../kit/Channel";
 import { NeedsPerson, Tag } from "../kit/Status";
+import { useShop } from "../ShopContext";
 import { FILTERS, onPlainClick, toHref, type Filter } from "../useRoute";
 import { matches, needsPerson } from "./chats";
 import type { DeskProps, InboxProps } from "./Desk";
@@ -24,7 +24,7 @@ export function Inbox(props: InboxProps) {
           {desk.open ? (
             <Thread key={desk.open.id} me={me} desk={desk} chat={desk.open} onBack={onBack} />
           ) : (
-            <Start desk={desk} onOpen={(chatId) => go({ chatId })} onPickCustomer={onPickCustomer} />
+            <Start desk={desk} go={go} onPickCustomer={onPickCustomer} />
           )}
         </div>
       </div>
@@ -33,6 +33,7 @@ export function Inbox(props: InboxProps) {
 }
 
 function ChatList({ me, desk, route, go, className }: DeskProps & { className: string }) {
+  const { when } = useShop();
   const [search, setSearch] = useState("");
   const words = useDeferredValue(search.trim());
   const { filter } = route;
@@ -52,7 +53,7 @@ function ChatList({ me, desk, route, go, className }: DeskProps & { className: s
             type="search"
             name="search"
             aria-label="Search chats"
-            placeholder="Name, bike or message…"
+            placeholder="Name, product or message…"
             autoComplete="off"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -95,7 +96,7 @@ function ChatList({ me, desk, route, go, className }: DeskProps & { className: s
                     </span>
                   )}
                   <time dateTime={chat.lastMessageAt} className="shrink-0 text-xs text-muted">
-                    {formatWhen(new Date(chat.lastMessageAt), new Date(desk.now))}
+                    {when(chat.lastMessageAt, desk.now)}
                   </time>
                 </span>
                 <span className="flex items-center gap-2">

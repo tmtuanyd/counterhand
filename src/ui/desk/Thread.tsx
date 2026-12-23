@@ -1,7 +1,6 @@
 import { ArrowLeft, Check, CheckCheck, CircleAlert, Clock3 } from "lucide-react";
 import { useEffect } from "react";
 import { canWorkOn } from "@/domain/permissions";
-import { formatDay, formatTime } from "@/domain/time";
 import { STAGES, type DeliveryStatus, type Stage } from "@/domain/types";
 import type { DeskView, MessageView, OpenChat, RunView } from "@/server/views";
 import type { Me } from "../App";
@@ -9,6 +8,7 @@ import { AssistantAvatar, Avatar } from "../kit/Avatar";
 import { CHANNELS } from "../kit/Channel";
 import { Choice } from "../kit/Choice";
 import { STAGE_NAMES } from "../names";
+import { useShop } from "../ShopContext";
 import { useAction } from "../useDesk";
 import { useScrollToEnd } from "../useScrollToEnd";
 import { Composer } from "./Composer";
@@ -96,6 +96,7 @@ function toEntries({ messages, activity, runs }: OpenChat): Entry[] {
 }
 
 function Log({ chat }: { chat: OpenChat }) {
+  const { day: dayOf } = useShop();
   const entries = toEntries(chat);
   const lastRun = chat.runs.at(-1);
   const list = useScrollToEnd<HTMLDivElement>(`${entries.length} ${lastRun?.steps.length}`);
@@ -108,12 +109,12 @@ function Log({ chat }: { chat: OpenChat }) {
           </p>
         )}
         {entries.map((entry, index) => {
-          const day = formatDay(new Date(entry.at));
+          const day = dayOf(entry.at);
           const before = entries[index - 1];
           const after = entries[index + 1];
           return (
             <div key={entry.id} className="contents">
-              {(!before || day !== formatDay(new Date(before.at))) && <p className="mb-4 mt-1 self-center text-xs text-muted">{day}</p>}
+              {(!before || day !== dayOf(before.at)) && <p className="mb-4 mt-1 self-center text-xs text-muted">{day}</p>}
               {entry.type === "note" && <p className="mb-4 max-w-[80%] self-center text-center text-xs text-muted">{entry.text}</p>}
               {entry.type === "run" && <Trace run={entry.run} isLatest={entry.id === lastRun?.id} />}
               {entry.type === "message" && <Message message={entry.message} isLast={!(after?.type === "message" && isSameSender(after.message, entry.message))} />}
@@ -138,6 +139,7 @@ const KINDS = { text: "", template: ", approved template", private_reply: ", pri
 
 function Message({ message, isLast }: { message: MessageView; isLast: boolean }) {
   const { author, personName, kind, body, status, error, createdAt } = message;
+  const { time } = useShop();
   const isCustomer = author === "customer";
   const who = personName ?? AUTHORS[author];
   const hasFailed = status === "failed";
@@ -147,7 +149,7 @@ function Message({ message, isLast }: { message: MessageView; isLast: boolean })
       {(isLast || hasFailed) && (
         <p className="mt-1 flex items-center gap-1.5 px-1 text-xs text-muted">
           {who && <span className="font-medium">{`${who}${KINDS[kind]}`}</span>}
-          <time dateTime={createdAt}>{formatTime(new Date(createdAt))}</time>
+          <time dateTime={createdAt}>{time(createdAt)}</time>
           {!isCustomer && !hasFailed && <Delivery status={status} />}
           {hasFailed && (
             <span className="inline-flex items-center gap-1 font-medium text-bad">

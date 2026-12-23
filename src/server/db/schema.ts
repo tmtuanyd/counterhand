@@ -1,11 +1,14 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { RunStep } from "@/agent/types";
 import type { AutomationType } from "@/domain/automation";
-import type { Author, Channel, DeliveryStatus, Handler, LeadFacts, MessageKind, Role, Stage } from "@/domain/types";
+import type { ShopProfile } from "@/domain/shop";
+import type { Author, Channel, DeliveryStatus, Handler, LeadFacts, MessageKind, ProductDetail, Role, Stage } from "@/domain/types";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const at = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+/** Amounts of the shop's currency. Exact in the database, and small enough for a number in JavaScript. */
+const money = (name: string) => numeric(name, { precision: 14, scale: 2, mode: "number" });
 const workspaceId = () =>
   uuid("workspace_id")
     .notNull()
@@ -17,6 +20,7 @@ export const workspaces = pgTable(
   {
     id: id(),
     isDemo: boolean("is_demo").notNull().default(true),
+    profile: jsonb("profile").$type<ShopProfile>().notNull(),
     /** Demo time minus real time. Zero for a shop connected to Meta. */
     clockOffsetMs: bigint("clock_offset_ms", { mode: "number" }).notNull().default(0),
     /** Grows with every change, so a browser can ask cheaply whether anything is new. */
@@ -74,13 +78,12 @@ export const products = pgTable(
     sku: text("sku").notNull(),
     name: text("name").notNull(),
     summary: text("summary").notNull(),
-    price: integer("price").notNull(),
-    rangeKm: integer("range_km").notNull(),
-    weightKg: integer("weight_kg").notNull(),
-    heightMinCm: integer("height_min_cm").notNull(),
-    heightMaxCm: integer("height_max_cm").notNull(),
-    uses: jsonb("uses").$type<string[]>().notNull(),
-    stock: integer("stock").notNull(),
+    price: money("price").notNull(),
+    details: jsonb("details").$type<ProductDetail[]>().notNull().default([]),
+    /** Null for what never runs out, such as a service. */
+    stock: integer("stock"),
+    /** Removed from the catalogue. Orders and chats still name it. */
+    isArchived: boolean("is_archived").notNull().default(false),
   },
   (table) => [primaryKey({ columns: [table.workspaceId, table.sku] }), check("products_price_positive", sql`${table.price} > 0`)],
 ).enableRLS();
@@ -142,7 +145,7 @@ export const conversations = pgTable(
     stageChangedAt: at("stage_changed_at").notNull(),
     facts: jsonb("facts").$type<LeadFacts>().notNull().default({}),
     interestSku: text("interest_sku"),
-    value: integer("value"),
+    value: money("value"),
   },
   (table) => [
     index("conversations_inbox").on(table.workspaceId, table.lastMessageAt.desc()),
@@ -227,7 +230,7 @@ export const bookings = pgTable(
       .notNull()
       .unique()
       .references(() => conversations.id, { onDelete: "cascade" }),
-    kind: text("kind").$type<"test_ride" | "call">().notNull(),
+    kind: text("kind").$type<"visit" | "call">().notNull(),
     startsAt: at("starts_at").notNull(),
   },
   (table) => [uniqueIndex("bookings_slot").on(table.workspaceId, table.startsAt)],
@@ -243,7 +246,7 @@ export const orders = pgTable("orders", {
   number: text("number").notNull(),
   sku: text("sku").notNull(),
   quantity: integer("quantity").notNull(),
-  total: integer("total").notNull(),
+  total: money("total").notNull(),
   delivery: text("delivery").$type<"pickup" | "delivery">().notNull(),
   status: text("status").$type<"draft" | "confirmed">().notNull().default("draft"),
   createdAt: at("created_at").notNull(),

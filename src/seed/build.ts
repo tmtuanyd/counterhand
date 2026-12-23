@@ -1,8 +1,9 @@
+import { formatMoney } from "@/domain/money";
 import { atShopHour } from "@/domain/time";
-import { DAY, type Channel, type Stage } from "@/domain/types";
+import type { Channel, Stage } from "@/domain/types";
 import type { bookings, contacts, conversations, messages } from "@/server/db/schema";
 import { SEED_CHATS, type SeedChat } from "./chats";
-import { PRODUCTS } from "./shop";
+import { PRODUCTS, SHOP } from "./shop";
 
 const MINUTE = 60_000;
 
@@ -68,8 +69,7 @@ function addChat(rows: SeedRows, chat: SeedChat, { workspaceId, personIds, start
     });
   }
   if (chat.booking) {
-    const day = new Date(start.getTime() + chat.booking.day * DAY);
-    rows.bookings.push({ workspaceId, conversationId, kind: chat.booking.kind, startsAt: atShopHour(day, chat.booking.hour) });
+    rows.bookings.push({ workspaceId, conversationId, kind: chat.booking.kind, startsAt: atShopHour(start, chat.booking.hour, SHOP.timeZone, chat.booking.day) });
   }
 }
 
@@ -97,7 +97,7 @@ function buildHistory(): SeedChat[] {
       `How far does the ${product.name} go on one charge?`,
       `I'm looking at the ${product.name}. What does it cost?`,
     ]);
-    const answer = `The ${product.name} costs A$${product.price.toLocaleString("en-AU")} and rides up to ${product.rangeKm} km on a charge. What would you use it for?`;
+    const answer = `The ${product.name} costs ${formatMoney(product.price, SHOP.currency)} and rides up to ${product.details.find(({ label }) => label === "Range")?.value} on a charge. What would you use it for?`;
     const secondsToAnswer = 4 + random() * 9;
     const messages: SeedChat["messages"] = [
       ["customer", startsAt, question],

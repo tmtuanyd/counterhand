@@ -37,7 +37,7 @@ try {
   // Unique ids, so the check can run again on the same database.
   const accountId = String(Date.now());
   const email = EMAIL.replace("@", `+${accountId}@`);
-  const { stdout } = await run("npm", ["run", "connect", "--", "--name", "Mara Lindqvist", "--email", email, "--whatsapp", accountId], { env });
+  const { stdout } = await run("npm", ["run", "connect", "--", "--shop", "Tidewater Bikes", "--name", "Mara Lindqvist", "--email", email, "--whatsapp", accountId], { env });
   const link = stdout.match(/http\S+\/welcome\S+/)?.[0];
   assert(link, stdout);
   const page = await browser.newPage();

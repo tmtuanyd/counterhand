@@ -5,19 +5,20 @@ import { ZodError } from "zod";
 import { DriverError, type AgentDriver, type ToolReply } from "@/agent/driver";
 import { ClaudeApiDriver } from "@/agent/drivers/claude-api";
 import { RecordingOutdated, ReplayDriver } from "@/agent/drivers/replay";
-import { SYSTEM_PROMPT, turnPrompt } from "@/agent/prompt";
+import { systemPrompt, turnPrompt } from "@/agent/prompt";
 import { findRecording } from "@/agent/recordings";
 import { isToolName, TOOL_LIST, TOOLS } from "@/agent/tools";
 import type { RunStep } from "@/agent/types";
 import { checkReply, collectEvidence } from "@/domain/reply-check";
 import { announce } from "./automation";
+import { loadTopics } from "./catalogue";
 import { db } from "./db/client";
 import { activity, contacts, conversations, messages, products, runs, workspaces } from "./db/schema";
 import { env } from "./env";
 import { log, logError } from "./log";
 import { sendMessage, type Conversation } from "./send";
 import { runLookup, StaleTurn, ToolRefusal, type ToolContext } from "./tools";
-import { shopNow, touch } from "./workspace";
+import { readShop, shopNow, touch } from "./workspace";
 
 const RUN_TIMEOUT_MS = 45_000;
 const LEASE_MS = 60_000;
@@ -58,7 +59,7 @@ async function runOnce(chat: Chat, pickDriver: PickDriver): Promise<"finished" |
   const { conversation } = chat;
   const { id: conversationId, workspaceId, turn } = conversation;
   const picked = await pickDriver(chat);
-  const now = await shopNow(db(), workspaceId);
+  const { profile, now } = await readShop(db(), workspaceId);
   const { driver } = picked;
   // We hold the lease, so a run that still says "running" belongs to a process that died.
   await db().update(runs).set({ outcome: "failed", finishedAt: now }).where(and(eq(runs.conversationId, conversationId), eq(runs.outcome, "running")));
@@ -76,8 +77,8 @@ async function runOnce(chat: Chat, pickDriver: PickDriver): Promise<"finished" |
       await turnState.stepAside(picked.reason);
     } else {
       const signal = AbortSignal.timeout(RUN_TIMEOUT_MS);
-      const prompt = turnPrompt({ channel: conversation.channel, now, customer: chat.customer, facts: conversation.facts, openedFrom: chat.openedFrom, messages: chat.transcript });
-      await driver.drive({ system: SYSTEM_PROMPT, prompt, tools: TOOL_LIST, callTool: turnState.callTool, isDone: () => turnState.outcome !== null, signal });
+      const prompt = turnPrompt({ channel: conversation.channel, now, timeZone: profile.timeZone, customer: chat.customer, facts: conversation.facts, openedFrom: chat.openedFrom, messages: chat.transcript });
+      await driver.drive({ system: systemPrompt(profile, await loadTopics(workspaceId)), prompt, tools: TOOL_LIST, callTool: turnState.callTool, isDone: () => turnState.outcome !== null, signal });
       if (!turnState.outcome) throw new DriverError("The run ended without an answer.");
     }
   } catch (error) {

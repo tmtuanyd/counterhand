@@ -13,7 +13,7 @@ export interface SeedChat {
   sku?: string;
   isUnread?: boolean;
   followUpsSent?: number;
-  booking?: { kind: "test_ride" | "call"; day: number; hour: number };
+  booking?: { kind: "visit" | "call"; day: number; hour: number };
   messages: [author: Author, minutesAgo: number, body: string][];
 }
 
@@ -43,7 +43,7 @@ export const SEED_CHATS: readonly SeedChat[] = [
     handler: "person",
     assignee: 1,
     stage: "qualified",
-    facts: { use: "commuting and errands", riderHeightCm: 181, budget: 3000, timing: "before March" },
+    facts: { need: "commuting and errands", details: "181 cm tall", budget: 3000, timing: "before March" },
     sku: "HARBOUR",
     isUnread: true,
     messages: [
@@ -59,7 +59,7 @@ export const SEED_CHATS: readonly SeedChat[] = [
     name: "Lena Fischer",
     handler: "ai",
     stage: "contacted",
-    facts: { use: "small flat, short rides" },
+    facts: { need: "small flat, short rides" },
     sku: "FERRY",
     messages: [
       ["customer", 19 * HOURS + 50, "I live on the third floor without a lift. Is the Ferry something I can carry?"],
@@ -71,7 +71,7 @@ export const SEED_CHATS: readonly SeedChat[] = [
     name: "marco.bellini",
     handler: "ai",
     stage: "contacted",
-    facts: { use: "trails" },
+    facts: { need: "trails" },
     sku: "DUNE",
     messages: [
       ["customer", 4 * HOURS + 30, "Is the Dune ok for proper rocky trails or more for gravel?"],
@@ -83,9 +83,9 @@ export const SEED_CHATS: readonly SeedChat[] = [
     name: "Sofia Petrou",
     handler: "ai",
     stage: "qualified",
-    facts: { use: "school run with one child", riderHeightCm: 166, budget: 6000, timing: "this month" },
+    facts: { need: "school run with one child", details: "166 cm tall", budget: 6000, timing: "this month" },
     sku: "JETTY",
-    booking: { kind: "test_ride", day: 1, hour: 14 },
+    booking: { kind: "visit", day: 1, hour: 14 },
     messages: [
       ["customer", 22 * HOURS, "Looking for something to take my daughter to school. 166 cm, budget around 6000"],
       ["ai", 22 * HOURS - 1, "The Jetty is made for that. It carries two children on the back, fits riders from 155 to 195 cm and costs A$5,490. Would you like to try it with your daughter?"],
@@ -99,7 +99,7 @@ export const SEED_CHATS: readonly SeedChat[] = [
     handler: "person",
     assignee: 2,
     stage: "won",
-    facts: { use: "commuting", riderHeightCm: 178, budget: 3000 },
+    facts: { need: "commuting", details: "178 cm tall", budget: 3000 },
     sku: "HARBOUR",
     messages: [
       ["customer", 2 * DAYS, "I'll take the Harbour, delivered please"],
@@ -120,7 +120,7 @@ export const SEED_CHATS: readonly SeedChat[] = [
     messages: [
       ["customer", 3 * DAYS + 2 * HOURS, "What's your cheapest bike?"],
       ["ai", 3 * DAYS + 2 * HOURS - 1, "That's the Ferry at A$2,190. It folds, weighs 17 kg and rides up to 45 km on a charge. What would you use it for?"],
-      ["automation", 2 * DAYS + 6 * HOURS, "Hi Bea, did you get a chance to think about the Ferry? I'm happy to answer questions or book you a free test ride."],
+      ["automation", 2 * DAYS + 6 * HOURS, "Hi Bea, did you get a chance to think about the Ferry? I'm happy to answer questions or book you a test ride."],
     ],
   },
   {
@@ -129,7 +129,7 @@ export const SEED_CHATS: readonly SeedChat[] = [
     handler: "person",
     assignee: 2,
     stage: "lost",
-    facts: { use: "trails", budget: 1500 },
+    facts: { need: "trails", budget: 1500 },
     sku: "DUNE",
     messages: [
       ["customer", 3 * DAYS + 5 * HOURS, "any used dunes around 1500?"],

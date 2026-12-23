@@ -1,8 +1,7 @@
 import "server-only";
 import { and, eq, exists, gt, isNull, lt, lte, notExists, or, sql } from "drizzle-orm";
-import { followUpText, isGoodHour } from "@/domain/follow-up";
+import { followUp, isGoodHour } from "@/domain/follow-up";
 import { canSend } from "@/domain/window";
-import { FOLLOW_UP_TEMPLATE } from "@/seed/shop";
 import { respond } from "./assistant";
 import { deliverNews } from "./automation";
 import { db } from "./db/client";
@@ -10,7 +9,7 @@ import { accounts, contacts, conversations, products, webhookEvents, workspaces 
 import { logError } from "./log";
 import { sendMessage } from "./send";
 import { handleWebhooks } from "./webhooks";
-import { shopNow, touch } from "./workspace";
+import { readShop, shopNow, touch } from "./workspace";
 
 /** How long a message may wait before we assume that the process answering it has died. */
 const STALLED_MS = 20_000;
@@ -25,14 +24,14 @@ export async function runDue(workspaceId: string): Promise<void> {
 
 /** A cheap look, made on every poll of the demo, which has no scheduler of its own. */
 export async function hasDueWork(workspaceId: string): Promise<boolean> {
-  const now = await shopNow(db(), workspaceId);
+  const { profile, now } = await readShop(db(), workspaceId);
   const [events] = await db()
     .select({ id: webhookEvents.id })
     .from(webhookEvents)
     .where(and(eq(webhookEvents.workspaceId, workspaceId), isNull(webhookEvents.handledAt), lt(webhookEvents.attempts, 3), lt(webhookEvents.receivedAt, new Date(now.getTime() - STALLED_MS))))
     .limit(1);
   if (events) return true;
-  if (isGoodHour(now) && (await dueChats(workspaceId, now)).length > 0) return true;
+  if (isGoodHour(now, profile.timeZone) && (await dueChats(workspaceId, now)).length > 0) return true;
   return (await stalledChats(workspaceId)).length > 0;
 }
 
@@ -89,19 +88,17 @@ async function dueChats(workspaceId: string, now: Date) {
 }
 
 async function sendFollowUps(workspaceId: string): Promise<void> {
-  const now = await shopNow(db(), workspaceId);
-  if (!isGoodHour(now)) return;
+  const { profile, now } = await readShop(db(), workspaceId);
+  if (!isGoodHour(now, profile.timeZone)) return;
   for (const { chat, customer, product } of await dueChats(workspaceId, now)) {
     // The plan was for a free message, but this run may be late. Then only a template is allowed, or nothing.
     const kind = canSend(chat, "machine", "text", now).allowed ? "text" : "template";
-    const body = followUpText(kind, customer, product);
     const result = await sendMessage({
       workspaceId,
       conversationId: chat.id,
       author: "automation",
       kind,
-      body,
-      template: kind === "template" ? { name: FOLLOW_UP_TEMPLATE, parameters: [customer.split(" ")[0] ?? customer, product ?? "bikes"] } : undefined,
+      ...followUp(kind, profile, customer, product),
       isFollowUp: true,
       also: { followUpsSent: chat.followUpsSent + 1 },
     });

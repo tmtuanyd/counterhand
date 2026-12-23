@@ -3,7 +3,6 @@ import { Check, CircleAlert, Copy } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { AUTOMATION_LABELS } from "@/domain/automation";
 import { canChangeSettings } from "@/domain/permissions";
-import { formatWhen } from "@/domain/time";
 import { ROLES, type Role } from "@/domain/types";
 import type { DeskView, ShopView } from "@/server/views";
 import { api } from "../api";
@@ -12,10 +11,12 @@ import { Avatar } from "../kit/Avatar";
 import { Button } from "../kit/Button";
 import { ChannelGlyph, CHANNELS } from "../kit/Channel";
 import { Choice } from "../kit/Choice";
+import { FIELD } from "../kit/Form";
 import { Page, Panel } from "../kit/Page";
 import { Skeleton, Tag } from "../kit/Status";
 import { Toggle } from "../kit/Toggle";
 import { ROLE_NAMES } from "../names";
+import { useShop } from "../ShopContext";
 import { useAction } from "../useDesk";
 
 export function Connections({ me, desk }: { me: Me; desk: DeskView }) {
@@ -30,7 +31,8 @@ export function Connections({ me, desk }: { me: Me; desk: DeskView }) {
 
 function Content({ me, desk, shop }: { me: Me; desk: DeskView; shop: ShopView }) {
   const mayChange = canChangeSettings(me);
-  const when = (at: string) => formatWhen(new Date(at), new Date(desk.now));
+  const { when: whenShown } = useShop();
+  const when = (at: string) => whenShown(at, desk.now);
   return (
     <>
       <Channels accounts={shop.accounts} mayChange={mayChange} />
@@ -48,8 +50,8 @@ function Content({ me, desk, shop }: { me: Me; desk: DeskView; shop: ShopView })
             ))}
           </Log>
         </Panel>
-        <Panel title="Webhooks from Meta" text="Every message and comment comes in here, and its signature is checked. In this demo the phone builds and signs the same requests.">
-          <Log empty="Nothing yet. Send a message from the phone.">
+        <Panel title="Webhooks from Meta" text={`Every message and comment comes in here, and its signature is checked.${me.isDemo ? " In this demo the phone builds and signs the same requests." : ""}`}>
+          <Log empty={me.isDemo ? "Nothing yet. Send a message from the phone." : "Nothing yet."}>
             {shop.webhooks.map(({ id, channel, summary, receivedAt, error: problem }) => (
               <Line key={id} time={when(receivedAt)} status={problem ?? "Handled"} isDone={problem === null}>
                 <ChannelGlyph channel={channel} size={14} /> <span className="truncate">{summary}</span>
@@ -65,6 +67,7 @@ function Content({ me, desk, shop }: { me: Me; desk: DeskView; shop: ShopView })
 
 function Channels({ accounts, mayChange }: { accounts: ShopView["accounts"]; mayChange: boolean }) {
   const action = useAction();
+  if (accounts.length === 0) return <p className="rounded-2xl bg-wash px-4 py-6 text-center text-muted">No channel is connected yet. Until then, no messages come in.</p>;
   return (
     <ul aria-label="Channels" className="grid gap-4 @2xl:grid-cols-3">
       {accounts.map(({ channel, name, transport, isAiEnabled }) => (
@@ -114,8 +117,6 @@ function CommentRule({ rule, mayChange }: { rule: ShopView["rule"]; mayChange: b
     </Panel>
   );
 }
-
-const FIELD = "min-h-10 rounded-[9px] border border-line bg-raised px-3 text-base transition-colors focus:border-muted disabled:opacity-60 lg:text-sm";
 
 function Log({ empty, children }: { empty: string; children: ReactNode[] }) {
   if (children.length === 0) return <p className="rounded-xl bg-wash px-4 py-5 text-center text-muted">{empty}</p>;

@@ -1,14 +1,13 @@
 import { ArrowUp, BatteryMedium, Heart, Signal, Wifi } from "lucide-react";
 import { useState, type CSSProperties, type FormEvent } from "react";
 import type { Script } from "@/agent/scripts";
-import { formatMoney } from "@/domain/money";
-import { formatTime } from "@/domain/time";
 import type { Channel } from "@/domain/types";
 import type { PhoneView } from "@/server/views";
 import { api } from "../api";
 import { BikeDrawing } from "../BikeDrawing";
 import { ChannelGlyph, CHANNELS } from "../kit/Channel";
 import { firstName } from "../names";
+import { useShop } from "../ShopContext";
 import { useChange } from "../useDesk";
 import { useScrollToEnd } from "../useScrollToEnd";
 
@@ -48,6 +47,7 @@ interface Props {
 }
 
 export function Phone({ phone, script, now, onWrite }: Props) {
+  const { name } = useShop().shop;
   return (
     <div
       className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[44px] bg-[#0a070b] p-[9px] text-ink shadow-[0_0_0_1px_var(--shell-line)] lg:max-h-[800px]"
@@ -58,10 +58,10 @@ export function Phone({ phone, script, now, onWrite }: Props) {
           <StatusBar now={now} />
           <header className="flex items-center gap-2.5 border-b border-line px-4 pb-2.5 pt-1">
             <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#1f7a8c] font-semibold text-white">
-              T
+              {name[0]}
             </span>
             <div className="min-w-0 flex-1">
-              <h2 className="truncate text-[15px]">Tidewater Bikes</h2>
+              <h2 className="truncate text-[15px]">{name}</h2>
               <p className="truncate text-xs text-muted">{phone?.isTyping ? "typing…" : `${firstName(script.customer.name)}'s ${CHANNELS[script.channel].name}`}</p>
             </div>
             <ChannelGlyph channel={script.channel} size={19} isDecoration />
@@ -75,9 +75,10 @@ export function Phone({ phone, script, now, onWrite }: Props) {
 }
 
 function StatusBar({ now }: { now: string }) {
+  const { time } = useShop();
   return (
     <div aria-hidden className="relative flex h-9 items-center justify-between px-6 pt-1 text-xs font-semibold tabular-nums">
-      {formatTime(new Date(now)).replace(/ .m$/, "")}
+      {time(now).replace(/ .m$/, "")}
       <span className="absolute left-1/2 top-2 h-[22px] w-[78px] -translate-x-1/2 rounded-full bg-[#0a070b]" />
       <span className="flex items-center gap-1">
         <Signal size={13} />
@@ -90,6 +91,7 @@ function StatusBar({ now }: { now: string }) {
 
 function Screen({ phone, script }: { phone: PhoneView | null; script: Script }) {
   const end = useScrollToEnd<HTMLDivElement>(`${phone?.messages.length} ${phone?.isTyping} ${Boolean(phone?.comment?.publicReply)}`);
+  const { time } = useShop();
   const messages = phone?.messages ?? [];
   return (
     // Focusable, so the keyboard can scroll it.
@@ -114,7 +116,7 @@ function Screen({ phone, script }: { phone: PhoneView | null; script: Script }) 
             {isLast && (
               <span className={`mt-1 px-1.5 text-[11px] text-ink/70 ${isMine ? "self-end" : ""}`}>
                 {personName ? `${firstName(personName)}, ` : ""}
-                {formatTime(new Date(createdAt))}
+                {time(createdAt)}
               </span>
             )}
           </div>
@@ -133,13 +135,14 @@ function Screen({ phone, script }: { phone: PhoneView | null; script: Script }) 
 
 /** A post with its comments. */
 function Post({ phone: { post, comment }, name }: { phone: PhoneView; name: string }) {
+  const { money } = useShop();
   if (!post) return null;
   return (
     <figure className="mb-3 shrink-0 overflow-hidden rounded-2xl border border-line bg-raised text-[13px]">
       <div className="bg-tide-soft px-5 pt-3">
         <BikeDrawing sku={post.sku} className="w-full" />
         <span className="sr-only">
-          {post.product}, {formatMoney(post.price)} in the catalogue
+          {post.product}, {money(post.price)} in the catalogue
         </span>
       </div>
       <figcaption className="px-3 py-2.5">

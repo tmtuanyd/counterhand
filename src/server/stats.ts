@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import type { Channel, Role, Stage } from "@/domain/types";
 import { db } from "./db/client";
-import { shopNow } from "./workspace";
+import { readShop } from "./workspace";
 
 export const STATS_DAYS = 14;
 
@@ -28,8 +28,11 @@ export interface StatsView {
  * unanswered customer message to the next message from us, so three quick messages count as one question.
  */
 export async function loadStats(workspaceId: string): Promise<StatsView> {
-  const now = await shopNow(db(), workspaceId);
-  const since = sql`(date_trunc('day', ${now.toISOString()}::timestamptz at time zone 'Australia/Perth') - make_interval(days => ${STATS_DAYS - 1})) at time zone 'Australia/Perth'`;
+  const {
+    now,
+    profile: { timeZone: zone },
+  } = await readShop(db(), workspaceId);
+  const since = sql`(date_trunc('day', ${now.toISOString()}::timestamptz at time zone ${zone}::text) - make_interval(days => ${STATS_DAYS - 1})) at time zone ${zone}::text`;
   const chats = sql`select * from conversations where workspace_id = ${workspaceId} and created_at >= ${since}`;
   const answers = sql`
     select question.conversation_id, answer.author, answer.person_id, extract(epoch from answer.created_at - question.created_at)::float as seconds
@@ -51,7 +54,7 @@ export async function loadStats(workspaceId: string): Promise<StatsView> {
         count(*) filter (where assignee_id is null and handler = 'ai' and not exists (select from messages m where m.conversation_id = chats.id and m.author = 'person'))::int as without_person,
         count(*) filter (where stage = 'won')::int as won,
         count(*) filter (where stage = 'lost')::int as lost,
-        coalesce(sum(value) filter (where stage = 'won'), 0)::int as revenue,
+        coalesce(sum(value) filter (where stage = 'won'), 0)::float as revenue,
         (select percentile_cont(0.5) within group (order by seconds) from answers where author = 'ai') as assistant,
         (select percentile_cont(0.5) within group (order by seconds) from answers where author = 'person') as person
       from chats`),
@@ -61,10 +64,10 @@ export async function loadStats(workspaceId: string): Promise<StatsView> {
         count(chats.id) filter (where channel = 'whatsapp')::int as whatsapp,
         count(chats.id) filter (where channel = 'instagram')::int as instagram,
         count(chats.id) filter (where channel = 'messenger')::int as messenger
-      from generate_series(${since} at time zone 'Australia/Perth', ${now.toISOString()}::timestamptz at time zone 'Australia/Perth', '1 day') day
-      left join chats on date_trunc('day', chats.created_at at time zone 'Australia/Perth') = day
+      from generate_series(${since} at time zone ${zone}::text, ${now.toISOString()}::timestamptz at time zone ${zone}::text, '1 day') day
+      left join chats on date_trunc('day', chats.created_at at time zone ${zone}::text) = day
       group by day order by day`),
-    rows<{ stage: Stage; count: number; value: number }>(sql`with chats as (${chats}) select stage, count(*)::int as count, coalesce(sum(value), 0)::int as value from chats group by stage`),
+    rows<{ stage: Stage; count: number; value: number }>(sql`with chats as (${chats}) select stage, count(*)::int as count, coalesce(sum(value), 0)::float as value from chats group by stage`),
     rows<{ channel: Channel; chats: number; won: number; closed: number }>(sql`
       with chats as (${chats})
       select channel, count(*)::int as chats, count(*) filter (where stage = 'won')::int as won, count(*) filter (where stage in ('won', 'lost'))::int as closed
@@ -80,7 +83,7 @@ export async function loadStats(workspaceId: string): Promise<StatsView> {
         count(chats.id)::int as chats,
         (select percentile_cont(0.5) within group (order by seconds) from answers where answers.person_id = p.id) as answer,
         count(chats.id) filter (where chats.stage = 'won')::int as won,
-        coalesce(sum(chats.value) filter (where chats.stage = 'won'), 0)::int as revenue
+        coalesce(sum(chats.value) filter (where chats.stage = 'won'), 0)::float as revenue
       from people p left join chats on chats.assignee_id = p.id
       where p.workspace_id = ${workspaceId} group by p.id order by revenue desc, p.name`),
   ]);
