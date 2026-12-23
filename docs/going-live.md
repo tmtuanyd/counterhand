@@ -8,7 +8,7 @@ What it takes to run Counterhand for a real shop. The formats follow Meta's docu
 2. In the authentication settings, switch off new sign-ups but keep the email provider on. Set the minimum password length to 10 and the site URL to the app's address. People join by invitation only.
 3. In the database settings, enforce SSL and download the certificate.
 4. Set `DATABASE_URL` to the connection string of the transaction pooler and `DATABASE_CA` to the content of the certificate. Without the certificate, the app does not encrypt the connection, and a database that enforces SSL refuses it.
-5. Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` from the API settings.
+5. Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` from the API settings. The Supabase CLI hides part of the secret key unless you add `--reveal`.
 6. `npm run db:migrate`
 
 Supabase pauses projects on its free plan after about a week without use. A real shop needs a paid plan.

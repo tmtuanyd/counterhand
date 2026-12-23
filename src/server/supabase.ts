@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { AUTH_COOKIE } from "@/session-cookie";
 import { env } from "./env";
 import { AppError } from "./errors";
+import { logError } from "./log";
 
 export function isAuthConfigured(): boolean {
   return Boolean(env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY);
@@ -58,7 +59,10 @@ export async function renewLink(userId: string): Promise<Invitation> {
 async function createLink(type: "invite" | "recovery", email: string): Promise<Invitation> {
   const { data, error } = await adminClient().auth.admin.generateLink({ type, email });
   if (error?.code === "email_exists") throw new AppError("conflict", "This email address already has a login.");
-  if (error) throw new AppError("failed", "Supabase could not create the login.");
+  if (error) {
+    logError("login.failed", error, { status: error.status, code: error.code });
+    throw new AppError("failed", "The login could not be created. Whoever runs this copy finds the reason in its logs.");
+  }
   return { userId: data.user.id, path: `/welcome?type=${type}&token=${data.properties.hashed_token}` };
 }
 
