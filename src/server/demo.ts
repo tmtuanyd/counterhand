@@ -10,7 +10,7 @@ import { AppError } from "./errors";
 import { log } from "./log";
 import { planFor } from "./send";
 
-const KEPT_FOR_MS = 48 * 3_600_000;
+const KEPT_FOR_MS = 24 * 3_600_000;
 
 /** Makes a private shop with sample data for one visitor, and signs them in as its admin. */
 export async function createDemo(tokenHash: string, address: string | null): Promise<void> {

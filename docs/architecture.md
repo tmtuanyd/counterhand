@@ -96,7 +96,7 @@ A Postgres row lock guards every change of hands. Agents can work on free chats 
 
 ## Data
 
-One Postgres schema, in [src/server/db/schema.ts](../src/server/db/schema.ts). Every row belongs to a workspace, which is one shop. Each demo visitor gets a workspace of their own, deleted after two days.
+One Postgres schema, in [src/server/db/schema.ts](../src/server/db/schema.ts). Every row belongs to a workspace, which is one shop. Each demo visitor who presses "Open the demo" gets a workspace of their own, deleted after a day. Opening the page alone writes nothing, so robots cannot fill the demo.
 
 The app is the only client of the database. On Supabase, row level security without policies closes every table to the public API key, and a trigger tells open browsers through Realtime that a shop changed. The message holds a number and nothing else; the browser then asks the server, which checks who is asking. Where Realtime is missing, the browser asks every few seconds.
 

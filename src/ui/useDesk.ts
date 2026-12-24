@@ -33,7 +33,7 @@ export function useDesk(query: DeskQuery, { desk: initial, chatId: initialChatId
     refetchInterval: ({ state }) => (isBusy(state.data) ? 700 : isListening ? 20_000 : 2_500),
     retry: (count, failure) => count < 3 && !(failure instanceof ApiError && failure.status === 401),
   });
-  // The session is gone. A demo, deleted after two days, gets a new shop with a reload. A team member has to sign in.
+  // The session is gone. A demo is deleted after a day, and the start page offers a new one. A team member has to sign in.
   const hasExpired = error instanceof ApiError && error.status === 401;
   const isDemo = initial.phone !== null;
   useEffect(() => {

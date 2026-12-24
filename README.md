@@ -2,7 +2,7 @@
 
 One inbox for WhatsApp, Instagram and Messenger. An AI assistant answers customers from the shop's own catalogue, qualifies them, books visits and drafts orders. When a person is needed, it steps aside and the team takes over. A shop of any trade writes its products, prices and answers in the app, and connects its own Meta app and Claude key there.
 
-**Live demo: <https://counterhand-desk.vercel.app>** Every visitor gets their own copy of the shop, without an account.
+**Live demo: <https://counterhand-desk.vercel.app>** One click gives every visitor their own copy of the shop, without an account.
 
 A personal project. The demo shows an invented e-bike shop with invented customers. No clients, no real data.
 

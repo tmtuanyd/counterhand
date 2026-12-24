@@ -18,19 +18,15 @@ export interface Member extends Actor {
   isDemo: boolean;
 }
 
-/** For the page: opens the shop of whoever is here, and makes a demo shop on a first visit. */
-export async function requireMember(): Promise<Member> {
-  const member = await findMember();
-  if (member) return member;
+/** Makes a demo shop for whoever asks from the start page. Somebody who already has a shop keeps it. */
+export async function startDemo(): Promise<void> {
+  if (await findMember()) return;
   const token = await demoToken();
-  if (!token) throw new Error("proxy.ts sets the session cookie before any page runs");
+  if (!token) throw new AppError("not_signed_in", "Your browser did not keep our cookie, and the demo needs it. Allow cookies and reload the page.");
   await createDemo(hashToken(token), await clientAddress());
-  const created = await findMember();
-  if (!created) throw new Error("The demo was not stored");
-  return created;
 }
 
-/** For the API, which never creates anything: an unknown session means the page in front of it is out of date. */
+/** For the API: an unknown session means the page in front of it is out of date. */
 export async function currentMember(): Promise<Member> {
   const member = await findMember();
   if (!member) throw new AppError("not_signed_in", "This session has ended. Reload the page.");
@@ -39,8 +35,8 @@ export async function currentMember(): Promise<Member> {
 
 const memberFields = { id: people.id, name: people.name, role: people.role, workspaceId: people.workspaceId, isDemo: workspaces.isDemo };
 
-/** A Supabase login comes first. Its role is read here on every request, so a change or a removal counts at once. */
-async function findMember(): Promise<Member | null> {
+/** Null for a first visit. A Supabase login comes first. Its role is read here on every request, so a change or a removal counts at once. */
+export async function findMember(): Promise<Member | null> {
   const userId = await signedInUserId();
   if (userId) {
     const [person] = await db().select(memberFields).from(people).innerJoin(workspaces, eq(workspaces.id, people.workspaceId)).where(eq(people.authUserId, userId));
@@ -72,10 +68,11 @@ export async function switchPerson(member: Member, personId: string): Promise<vo
     .where(eq(sessions.tokenHash, hashToken(token)));
 }
 
-/** Deletes the visitor's demo shop. The next page load makes a new one. */
+/** Swaps the visitor's demo shop for a fresh one. */
 export async function resetDemo(member: Member): Promise<void> {
   if (!member.isDemo) throw new AppError("not_allowed", "Only the demo can start over.");
   await db().delete(workspaces).where(eq(workspaces.id, member.workspaceId));
+  await startDemo();
 }
 
 function hashToken(token: string): string {

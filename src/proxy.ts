@@ -12,7 +12,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   headers.set("x-nonce", nonce);
   headers.set("content-security-policy", policy);
 
-  // Only a page starts a session, so a script cannot create demo shops by calling the API.
+  // Only a page starts a session. The API makes a demo shop for that session alone.
   const isPage = !request.nextUrl.pathname.startsWith("/api/");
   const token = isPage && !request.cookies.has(SESSION_COOKIE) ? newToken() : null;
   if (token) request.cookies.set(SESSION_COOKIE, token);

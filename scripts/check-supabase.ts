@@ -90,6 +90,7 @@ try {
   const demo = await browser.newPage();
   const heard = new Promise<void>((resolve) => demo.on("websocket", (socket) => socket.on("framereceived", ({ payload }) => String(payload).includes("revision") && resolve())));
   await demo.goto(APP_URL);
+  await demo.getByRole("button", { name: "Open the demo" }).click();
   await demo.getByRole("heading", { name: "Inbox" }).waitFor();
   await demo.waitForTimeout(2000);
   await demo.getByRole("button", { name: /stop driving to work/ }).click();
@@ -112,7 +113,11 @@ async function assertNoListening(url: string, apikey: string): Promise<void> {
   let rows = 0;
   socket.channel("rows").on("postgres_changes", { event: "*", schema: "public" }, () => (rows += 1)).subscribe();
   await new Promise((resolve) => setTimeout(resolve, 1500));
-  await (await browser.newPage()).goto(APP_URL);
+  // A new demo shop writes rows in most tables.
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(APP_URL);
+  await visitor.getByRole("button", { name: "Open the demo" }).click();
+  await visitor.getByRole("heading", { name: "Inbox" }).waitFor();
   await new Promise((resolve) => setTimeout(resolve, 1500));
   await socket.disconnect();
   assert.equal(rows, 0);

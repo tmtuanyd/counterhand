@@ -229,7 +229,7 @@ const pickDefault: PickDriver = async ({ conversation, transcript }) => {
 
 /** Two limits, because one visitor must not use up the day for all others. */
 async function spendLiveRun(workspaceId: string): Promise<boolean> {
-  // A demo's runs carry its own time, so its real day comes from the workspace, which lives for two days at most.
+  // A demo's runs carry its own time, so its real day comes from the workspace, which lives for a day at most.
   const yesterday = new Date(Date.now() - 24 * 3_600_000);
   const [today] = await db()
     .select({ count: sql<number>`count(*)::int` })
